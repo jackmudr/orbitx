@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "独立的 X 关注管理工具：追踪取关变动、按关注时间排序、筛查非蓝V与不活跃账号，数据仅存本地。非 X 官方产品。"
+                }
+}

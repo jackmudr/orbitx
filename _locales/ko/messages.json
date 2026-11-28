@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "X 팔로잉 관리 도구: 언팔 감지, 팔로우 순 정렬, 비블루 및 비활성 계정 분석. 모든 데이터는 로컬 저장. X 공식 제품 아님."
+                }
+}

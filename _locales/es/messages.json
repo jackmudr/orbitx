@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "Gestor de seguidos para X: detecta bajas, ordena por antigüedad y filtra cuentas sin Blue o inactivas en local. No afiliado a X Corp."
+                }
+}

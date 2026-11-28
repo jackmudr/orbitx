@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "獨立的 X 跟隨管理工具：追蹤取關變動、依跟隨時間排序、篩查非藍V與靜止帳號，資料僅存本地。非 X 官方產品。"
+                }
+}

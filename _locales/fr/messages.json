@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "Gestionnaire d\u0027abonnements pour X : suivi des désabonnements, tri chronologique, audit non-Blue et inactifs en local. Non affilié à X Corp."
+                }
+}

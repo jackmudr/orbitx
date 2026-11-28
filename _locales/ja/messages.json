@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "Xフォロー管理ツール：解除検知、フォロー順ソート、非青バッジ・休止アカウント抽出に対応。ローカル保存のみ。X公式ではありません。"
+                }
+}

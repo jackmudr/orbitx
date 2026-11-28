@@ -1,0 +1,400 @@
+/* OrbitX 全新原创视觉样式体系：Indigo-Cyan 现代玻璃拟态工作台 */
+#orbitx-root {
+  --ox-bg: rgba(255, 255, 255, 0.94);
+  --ox-surface: #f8fafc;
+  --ox-card: #ffffff;
+  --ox-fg: #0f172a;
+  --ox-muted: #64748b;
+  --ox-line: #e2e8f0;
+  --ox-hover: #f1f5f9;
+  --ox-brand: #4f46e5;
+  --ox-cyan: #06b6d4;
+  --ox-grad: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+  --ox-danger: #e11d48;
+  --ox-danger-bg: rgba(225, 29, 72, 0.08);
+  --ox-ok: #059669;
+  --ox-ok-bg: rgba(5, 150, 105, 0.1);
+  --ox-warn: #d97706;
+  --ox-warn-bg: rgba(217, 119, 6, 0.12);
+  --ox-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  font: 13.5px/1.45 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ox-fg);
+}
+
+#orbitx-root.ox-dark {
+  --ox-bg: rgba(11, 15, 25, 0.92);
+  --ox-surface: #131a2a;
+  --ox-card: #182235;
+  --ox-fg: #f1f5f9;
+  --ox-muted: #94a3b8;
+  --ox-line: rgba(148, 163, 184, 0.16);
+  --ox-hover: rgba(148, 163, 184, 0.1);
+  --ox-danger: #fb7185;
+  --ox-danger-bg: rgba(251, 113, 133, 0.14);
+  --ox-ok: #34d399;
+  --ox-ok-bg: rgba(52, 211, 153, 0.14);
+  --ox-warn: #fbbf24;
+  --ox-warn-bg: rgba(251, 191, 36, 0.15);
+  --ox-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(148, 163, 184, 0.16);
+}
+
+#orbitx-root * { box-sizing: border-box; }
+#orbitx-root [hidden] { display: none !important; }
+
+/* ---------- 右侧圆角矩形 Squircle 悬浮入口 ---------- */
+#orbitx-root .ox-dock {
+  position: fixed; right: 18px; bottom: 96px; z-index: 2147483000;
+  width: 52px; height: 52px; touch-action: none;
+}
+#orbitx-root .ox-dock[style*="top"] { bottom: auto; }
+#orbitx-root .ox-fab {
+  position: relative; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 16px;
+  display: grid; place-items: center; cursor: pointer; user-select: none;
+  background: var(--ox-grad); color: #fff;
+  box-shadow: 0 10px 26px -6px rgba(79, 70, 229, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-radius 0.2s ease;
+}
+#orbitx-root .ox-fab:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 14px 32px -6px rgba(6, 182, 212, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+#orbitx-root .ox-fab:active { transform: scale(0.95); }
+#orbitx-root .ox-dock.dragging .ox-fab { cursor: grabbing; transform: scale(1.06); transition: none; }
+#orbitx-root .ox-dock.open .ox-fab {
+  border-radius: 14px;
+  background: var(--ox-card);
+  color: var(--ox-brand);
+  box-shadow: var(--ox-shadow);
+}
+#orbitx-root .ox-ico { transition: opacity 0.16s ease, transform 0.24s ease; }
+#orbitx-root .ox-dock.open .ox-ico { transform: rotate(45deg) scale(0.92); }
+
+/* 扫描进度环 */
+#orbitx-root .ox-ring {
+  position: absolute; inset: -5px; width: 62px; height: 62px;
+  transform: rotate(-90deg); opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+}
+#orbitx-root .ox-ring rect { fill: none; stroke-width: 3; }
+#orbitx-root .ox-ring-bg { stroke: rgba(79, 70, 229, 0.18); }
+#orbitx-root .ox-ring-fg { stroke: var(--ox-cyan); stroke-linecap: round; transition: stroke-dashoffset 0.35s ease; }
+#orbitx-root .ox-fab-pct {
+  position: absolute; font: 700 12px/1 "Inter", -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums; opacity: 0;
+}
+#orbitx-root .ox-dock.busy .ox-fab { background: var(--ox-card); color: var(--ox-brand); box-shadow: var(--ox-shadow); }
+#orbitx-root .ox-dock.busy .ox-ring, #orbitx-root .ox-dock.busy .ox-fab-pct { opacity: 1; }
+#orbitx-root .ox-dock.busy .ox-ico { opacity: 0; }
+#orbitx-root .ox-dock.indet .ox-ring { animation: ox-pulse 1.2s ease-in-out infinite; }
+@keyframes ox-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+/* 未读数字徽章 */
+#orbitx-root .ox-fab-badge {
+  position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; border: 2px solid var(--ox-card);
+  background: linear-gradient(135deg, #f43f5e, #e11d48); color: #fff;
+  font: 700 11px/16px "Inter", sans-serif; text-align: center; pointer-events: none;
+  box-shadow: 0 3px 8px rgba(225, 29, 72, 0.4);
+}
+
+/* 左侧悬浮标签 */
+#orbitx-root .ox-fab-tip {
+  position: absolute; right: 64px; top: 50%; transform: translate(6px, -50%);
+  padding: 6px 11px; border-radius: 10px; white-space: nowrap; pointer-events: none;
+  background: var(--ox-fg); color: var(--ox-card); font-size: 12px; font-weight: 600;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  opacity: 0; transition: opacity 0.16s ease, transform 0.16s ease;
+}
+#orbitx-root .ox-dock:hover .ox-fab-tip { opacity: 1; transform: translate(0, -50%); }
+#orbitx-root .ox-dock.open .ox-fab-tip, #orbitx-root .ox-dock.dragging .ox-fab-tip { opacity: 0; }
+
+/* ---------- 主面板：玻璃拟态工作台 ---------- */
+#orbitx-root .ox-panel {
+  position: fixed; right: 82px; top: 14px; z-index: 2147483001;
+  width: 440px; max-width: calc(100vw - 96px); height: 670px; max-height: calc(100vh - 28px);
+  display: flex; flex-direction: column;
+  background: var(--ox-bg); color: var(--ox-fg);
+  backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-radius: 20px; box-shadow: var(--ox-shadow); overflow: hidden;
+  animation: ox-slide-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ox-slide-in { from { opacity: 0; transform: translateX(12px) scale(0.97); } }
+
+/* 顶部渐变流光饰条 */
+#orbitx-root .ox-accent-bar { height: 3px; width: 100%; background: var(--ox-grad); flex: none; }
+
+/* 头部 */
+#orbitx-root .ox-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 12px 16px 10px;
+}
+#orbitx-root .ox-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#orbitx-root .ox-logo-box {
+  width: 32px; height: 32px; border-radius: 10px; flex: none;
+  background: var(--ox-grad); color: #fff;
+  display: grid; place-items: center;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+}
+#orbitx-root .ox-title-row { display: flex; align-items: center; gap: 6px; }
+#orbitx-root .ox-title { font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
+#orbitx-root .ox-ver {
+  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: rgba(79, 70, 229, 0.12); color: var(--ox-brand);
+}
+#orbitx-root.ox-dark .ox-ver { background: rgba(6, 182, 212, 0.16); color: #67e8f9; }
+#orbitx-root .ox-sub {
+  color: var(--ox-muted); font-size: 11.5px; margin-top: 1px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#orbitx-root .ox-head-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+#orbitx-root .ox-lang {
+  border: 1px solid var(--ox-line); background: var(--ox-surface); color: var(--ox-fg);
+  border-radius: 10px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; outline: none; max-width: 118px;
+}
+#orbitx-root .ox-lang:hover, #orbitx-root .ox-lang:focus { border-color: var(--ox-brand); }
+#orbitx-root .ox-x {
+  width: 28px; height: 28px; border-radius: 8px; border: 1px solid transparent;
+  background: var(--ox-surface); color: var(--ox-muted); font-size: 18px; cursor: pointer;
+  display: grid; place-items: center; line-height: 1; transition: all 0.15s ease;
+}
+#orbitx-root .ox-x:hover { color: var(--ox-fg); border-color: var(--ox-line); background: var(--ox-hover); }
+
+/* 4 格紧凑指标概览条 */
+#orbitx-root .ox-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  padding: 0 16px 10px;
+}
+#orbitx-root .ox-stat {
+  background: var(--ox-surface); border: 1px solid var(--ox-line); border-radius: 12px;
+  padding: 7px 8px; text-align: center;
+}
+#orbitx-root .ox-stat-val {
+  font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums;
+  color: var(--ox-fg); line-height: 1.2;
+}
+#orbitx-root .ox-stat-lbl { font-size: 10.5px; color: var(--ox-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 操作主栏 */
+#orbitx-root .ox-bar { display: flex; gap: 8px; align-items: center; padding: 0 16px 10px; }
+#orbitx-root .ox-prog { color: var(--ox-muted); font-size: 12px; flex: 1; min-width: 0; line-height: 1.35; }
+
+/* 现代按钮体系 */
+#orbitx-root .ox-btn {
+  border: 1px solid var(--ox-line); background: var(--ox-card); color: var(--ox-fg);
+  border-radius: 10px; padding: 6px 13px; font-weight: 600; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  transition: all 0.15s ease;
+}
+#orbitx-root .ox-btn:hover:not(:disabled) { background: var(--ox-hover); transform: translateY(-1px); }
+#orbitx-root .ox-btn:active:not(:disabled) { transform: scale(0.97); }
+#orbitx-root .ox-btn:disabled { opacity: 0.45; cursor: default; }
+#orbitx-root .ox-btn.pri {
+  background: var(--ox-grad); color: #fff; border-color: transparent;
+  box-shadow: 0 4px 14px -2px rgba(79, 70, 229, 0.45);
+}
+#orbitx-root .ox-btn.pri:hover:not(:disabled) {
+  background: var(--ox-grad); color: #fff;
+  box-shadow: 0 6px 18px -2px rgba(6, 182, 212, 0.5); filter: brightness(1.06);
+}
+#orbitx-root .ox-btn.danger {
+  color: var(--ox-danger); background: var(--ox-danger-bg); border-color: transparent;
+}
+#orbitx-root .ox-btn.danger:hover:not(:disabled) { background: rgba(225, 29, 72, 0.18); }
+#orbitx-root .ox-btn.sm { padding: 4px 10px; font-size: 11.5px; border-radius: 8px; }
+
+/* 扫描进度条 */
+#orbitx-root .ox-pwrap { padding: 0 16px 10px; }
+#orbitx-root .ox-pbar { position: relative; height: 6px; border-radius: 999px; background: var(--ox-surface); overflow: hidden; border: 1px solid var(--ox-line); }
+#orbitx-root .ox-pfill { height: 100%; width: 0; background: var(--ox-grad); border-radius: 999px; transition: width 0.35s ease; }
+#orbitx-root .ox-pbar.indet .ox-pfill { width: 32%; animation: ox-indet 1.2s ease-in-out infinite; }
+@keyframes ox-indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+#orbitx-root .ox-ptext { margin-top: 5px; color: var(--ox-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+/* 分段式胶囊导航栏（Segmented Control - 5 Tab） */
+#orbitx-root .ox-tabs-wrap { padding: 0 16px 8px; }
+#orbitx-root .ox-tabs {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;
+  padding: 4px; border-radius: 13px; background: var(--ox-surface); border: 1px solid var(--ox-line);
+}
+#orbitx-root .ox-tabs button {
+  border: 0; background: transparent; color: var(--ox-muted); padding: 7px 2px; border-radius: 9px;
+  cursor: pointer; font-weight: 600; font-size: 11.5px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  transition: all 0.16s ease;
+}
+#orbitx-root .ox-tabs button b {
+  font-size: 10.5px; font-weight: 700; padding: 0 5px; border-radius: 999px;
+  background: var(--ox-hover); color: var(--ox-muted); line-height: 16px;
+}
+#orbitx-root .ox-tabs button:hover { color: var(--ox-fg); }
+#orbitx-root .ox-tabs button.on {
+  background: var(--ox-card); color: var(--ox-fg);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+#orbitx-root .ox-tabs button.on b { background: rgba(79, 70, 229, 0.14); color: var(--ox-brand); }
+#orbitx-root.ox-dark .ox-tabs button.on b { background: rgba(6, 182, 212, 0.18); color: #67e8f9; }
+
+/* 二级分类胶囊 */
+#orbitx-root .ox-kinds { display: flex; justify-content: center; gap: 6px; padding: 0 16px 8px; }
+#orbitx-root .ox-kinds button {
+  border: 1px solid var(--ox-line); background: var(--ox-card); color: var(--ox-muted);
+  border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease;
+}
+#orbitx-root .ox-kinds button.on {
+  background: var(--ox-fg); color: var(--ox-card); border-color: var(--ox-fg);
+}
+
+/* 筛选与搜索工具栏 */
+#orbitx-root .ox-tools { display: flex; gap: 7px; align-items: center; padding: 0 16px 8px; }
+#orbitx-root .ox-tools label, #orbitx-root .ox-foot label {
+  display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; font-size: 12.5px; font-weight: 500;
+}
+#orbitx-root .ox-sort {
+  border: 1px solid var(--ox-line); background: var(--ox-surface); color: var(--ox-fg);
+  border-radius: 10px; padding: 5px 8px; font-size: 12px; font-weight: 600; cursor: pointer; outline: none; flex: none;
+}
+#orbitx-root .ox-sort:focus { border-color: var(--ox-brand); }
+#orbitx-root .ox-q {
+  flex: 1; min-width: 0; border: 1px solid var(--ox-line); background: var(--ox-surface); color: var(--ox-fg);
+  border-radius: 10px; padding: 5px 11px; font-size: 12.5px; outline: none; transition: border-color 0.15s ease;
+}
+#orbitx-root .ox-q:focus { border-color: var(--ox-brand); background: var(--ox-card); }
+
+/* 提示条 */
+#orbitx-root .ox-hint {
+  margin: 0 16px 8px; padding: 8px 11px; border-radius: 11px;
+  background: var(--ox-surface); border: 1px solid var(--ox-line);
+  color: var(--ox-muted); font-size: 11.5px; line-height: 1.45;
+}
+
+/* 卡片式用户列表 */
+#orbitx-root .ox-list { flex: 1; overflow-y: auto; padding: 4px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+#orbitx-root .ox-empty { padding: 44px 16px; text-align: center; color: var(--ox-muted); font-size: 13px; }
+#orbitx-root .ox-row {
+  display: flex; gap: 10px; align-items: center; padding: 9px 11px;
+  background: var(--ox-card); border: 1px solid var(--ox-line); border-radius: 13px;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+#orbitx-root .ox-row:hover { background: var(--ox-hover); border-color: rgba(79, 70, 229, 0.3); }
+#orbitx-root .ox-av { width: 38px; height: 38px; border-radius: 12px; flex: none; background: var(--ox-surface); object-fit: cover; }
+#orbitx-root .ox-info { flex: 1; min-width: 0; }
+#orbitx-root .ox-name { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13.5px; }
+#orbitx-root .ox-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#orbitx-root .ox-badge {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; border-radius: 50%; background: #0ea5e9; color: #fff; font-size: 9.5px;
+}
+#orbitx-root .ox-badge.gold { background: #eab308; }
+#orbitx-root .ox-handle { color: var(--ox-muted); text-decoration: none; font-size: 12px; }
+#orbitx-root .ox-handle:hover { color: var(--ox-brand); text-decoration: underline; }
+#orbitx-root .ox-meta { color: var(--ox-muted); font-size: 11.5px; margin-top: 1px; }
+#orbitx-root .ox-rs { color: var(--ox-brand); font-weight: 600; }
+#orbitx-root .ox-rs.err { color: var(--ox-danger); }
+#orbitx-root .ox-acts { display: flex; gap: 5px; flex: none; }
+
+/* 状态微标签 */
+#orbitx-root .ox-tag {
+  flex: none; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 600; line-height: 16px;
+  background: var(--ox-surface); color: var(--ox-muted); border: 1px solid var(--ox-line);
+}
+#orbitx-root .ox-tag.warn { background: var(--ox-warn-bg); color: var(--ox-warn); border-color: transparent; }
+#orbitx-root .ox-tag.ok { background: var(--ox-ok-bg); color: var(--ox-ok); border-color: transparent; }
+
+/* 加载更多 */
+#orbitx-root .ox-more {
+  display: block; width: 100%; padding: 10px; border: 1px dashed var(--ox-line); border-radius: 12px;
+  background: transparent; color: var(--ox-brand); font-weight: 600; font-size: 12.5px; cursor: pointer;
+}
+#orbitx-root .ox-more:hover { background: var(--ox-surface); }
+
+/* 吸底操作栏 */
+#orbitx-root .ox-foot {
+  display: flex; gap: 8px; align-items: center; padding: 10px 16px;
+  background: var(--ox-surface); border-top: 1px solid var(--ox-line);
+}
+#orbitx-root .ox-seln { color: var(--ox-brand); font-size: 12px; font-weight: 700; }
+#orbitx-root .ox-sp { flex: 1; }
+
+/* 曝光统计汇总卡与推文/回复明细卡片 */
+#orbitx-root .ox-views-summary {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  padding: 0 16px 8px;
+}
+#orbitx-root .ox-vs-card {
+  background: var(--ox-surface); border: 1px solid var(--ox-line); border-radius: 12px;
+  padding: 8px 9px; text-align: center;
+}
+#orbitx-root .ox-vs-card.hi {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.1), rgba(6, 182, 212, 0.1));
+  border-color: rgba(79, 70, 229, 0.25);
+}
+#orbitx-root .ox-vs-val {
+  font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ox-fg); line-height: 1.2;
+}
+#orbitx-root .ox-vs-lbl { font-size: 10.5px; color: var(--ox-muted); margin-top: 2px; font-weight: 600; }
+#orbitx-root .ox-vs-sub { font-size: 10px; color: var(--ox-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+#orbitx-root .ox-vrow {
+  display: flex; gap: 10px; align-items: center; padding: 10px 12px;
+  background: var(--ox-card); border: 1px solid var(--ox-line); border-radius: 13px;
+  text-decoration: none; color: inherit; transition: background 0.14s ease, border-color 0.14s ease;
+}
+#orbitx-root .ox-vrow:hover { background: var(--ox-hover); border-color: rgba(79, 70, 229, 0.32); }
+#orbitx-root .ox-vmain { flex: 1; min-width: 0; }
+#orbitx-root .ox-vtop { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap; }
+#orbitx-root .ox-vtime { font-size: 11px; color: var(--ox-muted); font-variant-numeric: tabular-nums; }
+#orbitx-root .ox-vtext {
+  font-size: 12.5px; color: var(--ox-fg); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
+}
+#orbitx-root .ox-vmetrics { display: flex; gap: 10px; margin-top: 4px; font-size: 11px; color: var(--ox-muted); font-variant-numeric: tabular-nums; }
+#orbitx-root .ox-vright { flex: none; text-align: right; min-width: 56px; }
+#orbitx-root .ox-vnum {
+  font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums;
+  background: var(--ox-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+#orbitx-root .ox-vlbl { font-size: 10px; color: var(--ox-muted); }
+#orbitx-root .ox-tag.post { background: rgba(79, 70, 229, 0.12); color: var(--ox-brand); border-color: transparent; }
+#orbitx-root.ox-dark .ox-tag.post { background: rgba(6, 182, 212, 0.16); color: #67e8f9; }
+
+/* 悬停资料卡 */
+#orbitx-root .ox-hcard {
+  position: fixed; z-index: 2147483002; width: 300px; padding: 16px;
+  background: var(--ox-card); color: var(--ox-fg); border-radius: 18px; font-size: 13.5px; line-height: 1.45;
+  box-shadow: var(--ox-shadow); animation: ox-hc-in 0.14s ease-out;
+}
+@keyframes ox-hc-in { from { opacity: 0; transform: translateY(4px); } }
+#orbitx-root .ox-hcard a { color: inherit; text-decoration: none; }
+#orbitx-root .ox-hc-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+#orbitx-root .ox-hc-av { display: block; width: 58px; height: 58px; border-radius: 16px; object-fit: cover; background: var(--ox-surface); }
+#orbitx-root .ox-hc-follow {
+  min-width: 96px; height: 34px; padding: 0 14px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--ox-line); background: var(--ox-surface); color: var(--ox-fg);
+  font: 700 13px/1 inherit; transition: all 0.15s ease;
+}
+#orbitx-root .ox-hc-follow .off { display: none; }
+#orbitx-root .ox-hc-follow:not(:disabled):hover { color: var(--ox-danger); border-color: transparent; background: var(--ox-danger-bg); }
+#orbitx-root .ox-hc-follow:not(:disabled):hover .on { display: none; }
+#orbitx-root .ox-hc-follow:not(:disabled):hover .off { display: inline; }
+#orbitx-root .ox-hc-name { display: flex; align-items: center; gap: 4px; font-weight: 800; font-size: 16px; }
+#orbitx-root .ox-hc-name a:hover { text-decoration: underline; }
+#orbitx-root .ox-hc-handle { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--ox-muted); font-size: 12.5px; }
+#orbitx-root .ox-hc-fy { padding: 1px 6px; border-radius: 6px; background: var(--ox-surface); color: var(--ox-muted); font-size: 11px; }
+#orbitx-root .ox-hc-bio { margin-top: 10px; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+#orbitx-root .ox-hc-counts { display: flex; gap: 18px; margin-top: 10px; color: var(--ox-muted); font-size: 12.5px; }
+#orbitx-root .ox-hc-counts b { color: var(--ox-fg); font-weight: 700; }
+#orbitx-root .ox-hc-known { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-top: 10px; color: var(--ox-muted); font-size: 12px; }
+#orbitx-root .ox-hc-known.loading::before { content: ""; width: 60%; height: 10px; border-radius: 5px; background: var(--ox-line); }
+#orbitx-root .ox-hc-kav { display: flex; flex: none; padding-left: 6px; }
+#orbitx-root .ox-hc-kav img { width: 20px; height: 20px; margin-left: -6px; border-radius: 50%; object-fit: cover; border: 2px solid var(--ox-card); }
+#orbitx-root .ox-hc-profile {
+  display: flex; align-items: center; justify-content: center; height: 34px; margin-top: 12px; border-radius: 10px;
+  border: 1px solid var(--ox-line); background: var(--ox-surface); font-weight: 700; font-size: 13px;
+}
+#orbitx-root .ox-hc-profile:hover { background: var(--ox-hover); }
+
+@media (max-width: 560px) {
+  #orbitx-root .ox-panel { right: 10px; left: 10px; width: auto; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #orbitx-root * { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,11 @@
+{
+    "extName":  {
+                    "message":  "OrbitX"
+                },
+    "extShort":  {
+                     "message":  "OrbitX"
+                 },
+    "extDesc":  {
+                    "message":  "Following manager for X: track unfollowers, sort by follow age, audit non-Blue \u0026 idle accounts locally. Not affiliated with X Corp."
+                }
+}
