@@ -12,7 +12,7 @@
 
 ---
 
-OrbitX est une extension Chrome légère (Manifest V3) axée sur la confidentialité pour gérer vos abonnements sur X et analyser les impressions quotidiennes de vos posts et réponses — **100 % en local, sans serveur distant, sans collecte de données**.
+OrbitX est une extension légère (Manifest V3) compatible avec Chrome, Edge, Brave, Arc, Opera et Firefox 128+ (Ordinateur & Android), axée sur la confidentialité pour gérer vos abonnements sur X et analyser les impressions quotidiennes de vos posts et réponses — **100 % en local, sans serveur distant, sans collecte de données**.
 
 > **Avertissement :** OrbitX est un outil indépendant et n'est ni affilié ni approuvé par X Corp.
 
@@ -26,13 +26,25 @@ OrbitX est une extension Chrome légère (Manifest V3) axée sur la confidential
 - **Désabonnement sécurisé & Export CSV** : Délai aléatoire de 3 à 7 s avec pause automatique en cas d'erreurs consécutives, plus export CSV sur chaque onglet.
 - **7 langues** : Détection automatique du navigateur ou changement instantané depuis le panneau.
 
-## Installation locale
+## Installation et compilation
+
+### Chrome / Edge / Brave / Arc / Opera
 
 1. Clonez ou téléchargez ce dépôt.
 2. Ouvrez `chrome://extensions/` dans Chrome (ou Edge / Brave / Arc).
 3. Activez le **Mode développeur** en haut à droite.
 4. Cliquez sur **Charger l'extension non empaquetée** et sélectionnez le dossier `orbitx`.
 5. Actualisez `https://x.com` puis cliquez sur le bouton flottant OrbitX à droite.
+
+### Firefox 128+ (Ordinateur & Android)
+
+1. Générez les archives avec Node.js (utilise `manifest.firefox.json` sans affecter Chrome) :
+   ```bash
+   node scripts/build.mjs
+   ```
+   Génère `orbitx-chrome-v1.0.0.zip` et `orbitx-firefox-v1.0.0.zip` dans le dossier parent.
+2. **Test temporaire** : Ouvrez `about:debugging#/runtime/this-firefox` → **Charger un module complémentaire temporaire…** → sélectionnez `orbitx-firefox-v1.0.0.zip`.
+3. **Installation permanente / Android** : Publiez `orbitx-firefox-v1.0.0.zip` sur [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) (gratuit).
 
 ## Confidentialité
 

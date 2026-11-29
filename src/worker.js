@@ -40,9 +40,13 @@ class ToolbarController {
     }
     const lang = this.resolveLanguage(data[STORAGE_KEYS.LANG]);
     const copy = TOOLBAR_COPY[lang] || TOOLBAR_COPY.en;
-    await chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
-    await chrome.action.setBadgeText({ text: isEnabled ? copy.badge : '' });
-    await chrome.action.setTitle({ title: isEnabled ? copy.active : copy.inactive });
+    try {
+      await chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
+      await chrome.action.setBadgeText({ text: isEnabled ? copy.badge : '' });
+      await chrome.action.setTitle({ title: isEnabled ? copy.active : copy.inactive });
+    } catch {
+      // 兼容部分移动端浏览器（如 Firefox Android）不支持徽标接口的情况
+    }
   }
 
   static async toggleFromClick(tab) {

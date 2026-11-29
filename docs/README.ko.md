@@ -12,7 +12,7 @@
 
 ---
 
-OrbitX는 개인정보를 최우선으로 하는 Chrome 확장 프로그램(Manifest V3)입니다. X(구 트위터) 팔로잉 관계 정리와 일일 게시물·답글 조회수 집계를 **100% 브라우저 로컬**에서 처리하며, 외부 서버나 데이터 수집이 전혀 없습니다.
+OrbitX는 개인정보를 최우선으로 하는 크로스 브라우저 확장 프로그램(Manifest V3, Chrome·Edge·Brave·Arc·Opera 및 Firefox 128+ 데스크톱/Android 지원)입니다. X(구 트위터) 팔로잉 관계 정리와 일일 게시물·답글 조회수 집계를 **100% 브라우저 로컬**에서 처리하며, 외부 서버나 데이터 수집이 전혀 없습니다.
 
 > **면책 조항:** OrbitX는 독립 개발 도구이며 X Corp.와 어떠한 공식 제휴나 관련도 없습니다.
 
@@ -26,13 +26,25 @@ OrbitX는 개인정보를 최우선으로 하는 Chrome 확장 프로그램(Mani
 - **안전한 일괄 언팔로우 & CSV 내보내기**: 3~7초 랜덤 간격 및 연속 실패 시 자동 일시 정지 기능과 모든 탭의 CSV 내보내기를 제공합니다.
 - **7개 언어 지원**: 브라우저 언어를 자동 인식하며 패널에서 즉시 전환할 수 있습니다.
 
-## 로컬 설치 방법
+## 설치 및 패키징
+
+### Chrome / Edge / Brave / Arc / Opera
 
 1. 이 저장소를 클론하거나 다운로드합니다.
 2. Chrome(또는 Edge / Brave / Arc)에서 `chrome://extensions/`를 엽니다.
 3. 우측 상단의 **개발자 모드**를 켭니다.
 4. **압축해제된 확장 프로그램을 로드합니다**를 클릭하고 `orbitx` 폴더를 선택합니다.
 5. `https://x.com`을 새로고침하고 우측 OrbitX 플로팅 버튼을 클릭합니다.
+
+### Firefox 128+ (데스크톱 & Android)
+
+1. Node.js 빌드 스크립트로 Firefox 패키지를 생성합니다 (`manifest.firefox.json` 사용):
+   ```bash
+   node scripts/build.mjs
+   ```
+   상위 폴더에 `orbitx-chrome-v1.0.0.zip`과 `orbitx-firefox-v1.0.0.zip`이 함께 생성됩니다.
+2. **임시 로드 테스트**: Firefox에서 `about:debugging#/runtime/this-firefox` → **임시 부가 기능 로드…** → `orbitx-firefox-v1.0.0.zip` 선택.
+3. **정식 설치 / Android**: [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/)(무료)에 업로드하면 데스크톱 및 Android Firefox에서 원클릭 설치가 가능합니다.
 
 ## 개인정보 보호
 

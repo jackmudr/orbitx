@@ -12,7 +12,7 @@
 
 ---
 
-OrbitX 是一款輕量級、隱私優先的 Chrome 擴充功能（Manifest V3），用於在瀏覽器本地管理你的 X（原 Twitter）跟隨關係並統計每日推文與回覆曝光量——**100% 本地運行，無後端伺服器，不收集任何個人資料**。
+OrbitX 是一款輕量級、隱私優先的跨瀏覽器擴充功能（Manifest V3，支援 Chrome、Edge、Brave、Arc、Opera 與 Firefox 128+ 桌面及安卓版），用於在瀏覽器本地管理你的 X（原 Twitter）跟隨關係並統計每日推文與回覆曝光量——**100% 本地運行，無後端伺服器，不收集任何個人資料**。
 
 > **免責聲明：** OrbitX 為獨立開發工具，與 X Corp. 無任何官方關聯、授權或合作關係。
 
@@ -26,13 +26,25 @@ OrbitX 是一款輕量級、隱私優先的 Chrome 擴充功能（Manifest V3）
 - **安全分批取關與 CSV 匯出**：批次取關內建 3–7 秒隨機間隔與連續失敗自動暫停保護；所有檢視均支援一鍵匯出 CSV。
 - **7 國語言即時切換**：自動偵測瀏覽器語言，亦可於面板內即時切換。
 
-## 本地安裝方式
+## 安裝與打包
+
+### Chrome / Edge / Brave / Arc / Opera（本地載入）
 
 1. 下載或複製本專案至本機。
 2. 於 Chrome（或 Edge / Brave / Arc）開啟 `chrome://extensions/`。
 3. 開啟右上角的 **開發人員模式**。
 4. 點擊 **載入未封裝項目**，選擇 `orbitx` 資料夾。
 5. 重新整理 `https://x.com`，點擊右側 OrbitX 懸浮圖示即可開始使用。
+
+### Firefox 128+（桌面版 & Android）
+
+1. 執行雙端打包腳本（獨立使用 `manifest.firefox.json`，不影響 Chrome）：
+   ```bash
+   node scripts/build.mjs
+   ```
+   將於上層目錄同步產生 `orbitx-chrome-v1.0.0.zip` 與 `orbitx-firefox-v1.0.0.zip`。
+2. **本地臨時測試**：於 Firefox 開啟 `about:debugging#/runtime/this-firefox` → 點擊 **載入暫時附加元件** → 選擇 `orbitx-firefox-v1.0.0.zip`。
+3. **永久安裝 / Android**：將 `orbitx-firefox-v1.0.0.zip` 上傳至 [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/)（免費），即可於桌面與 Android Firefox 一鍵安裝。
 
 ## 隱私與安全
 

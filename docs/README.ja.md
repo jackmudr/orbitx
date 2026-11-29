@@ -12,7 +12,7 @@
 
 ---
 
-OrbitX はプライバシー重視の Chrome 拡張機能（Manifest V3）です。X（旧 Twitter）のフォロー関係整理と、日々の投稿・返信の表示数（インプレッション）集計を**完全にブラウザローカルで実行**します。バックエンドサーバーやデータ収集は一切ありません。
+OrbitX はプライバシー重視のクロスブラウザ拡張機能（Manifest V3、Chrome・Edge・Brave・Arc・Opera・Firefox 128+ デスクトップ/Android 対応）です。X（旧 Twitter）のフォロー関係整理と、日々の投稿・返信の表示数（インプレッション）集計を**完全にブラウザローカルで実行**します。バックエンドサーバーやデータ収集は一切ありません。
 
 > **免責事項：** OrbitX は独立したツールであり、X Corp. とは一切関係ありません。
 
@@ -26,13 +26,25 @@ OrbitX はプライバシー重視の Chrome 拡張機能（Manifest V3）です
 - **安全な一括解除 & CSV 出力**：3〜7 秒のランダム待機と連続エラー時の一時停止機能を搭載。全タブで CSV エクスポート可能。
 - **7 言語対応**：ブラウザ言語を自動判別し、パネル内からいつでも切替可能。
 
-## ローカルインストール手順
+## インストールとビルド
+
+### Chrome / Edge / Brave / Arc / Opera
 
 1. 本リポジトリをダウンロードまたはクローンします。
 2. Chrome（または Edge / Brave / Arc）で `chrome://extensions/` を開きます。
 3. 右上の **デベロッパーモード** をオンにします。
 4. **パッケージ化されていない拡張機能を読み込む** をクリックし、`orbitx` フォルダを選択します。
 5. `https://x.com` を再読み込みし、右側の OrbitX ボタンから起動します。
+
+### Firefox 128+（デスクトップ & Android）
+
+1. Node.js でパッケージをビルドします（`manifest.firefox.json` を独立使用）：
+   ```bash
+   node scripts/build.mjs
+   ```
+   親ディレクトリに `orbitx-chrome-v1.0.0.zip` と `orbitx-firefox-v1.0.0.zip` が生成されます。
+2. **一時読み込みテスト**：Firefox で `about:debugging#/runtime/this-firefox` を開き、**一時的なアドオンを読み込む…** から `orbitx-firefox-v1.0.0.zip` を選択します。
+3. **常設インストール / Android**：[Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/)（無料）へアップロードして署名版を配布できます。
 
 ## プライバシー
 

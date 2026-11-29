@@ -12,7 +12,7 @@
 
 ---
 
-OrbitX is a lightweight, privacy-first Chrome extension (Manifest V3) for managing your X (formerly Twitter) following relationships and analyzing daily post & reply impressions — **100% local, zero backend servers, zero data collection**.
+OrbitX is a lightweight, privacy-first browser extension (Manifest V3) for Chrome, Edge, Brave, Arc, Opera, and Firefox 128+ (Desktop & Android) to manage your X (formerly Twitter) following relationships and analyze daily post & reply impressions — **100% local, zero backend servers, zero data collection**.
 
 > **Disclaimer:** OrbitX is an independent tool and is not affiliated with, endorsed by, or connected to X Corp.
 
@@ -26,13 +26,25 @@ OrbitX is a lightweight, privacy-first Chrome extension (Manifest V3) for managi
 - **Safe Batch Unfollow & CSV Export**: Randomized delay (3–7s) with automatic pause on consecutive errors, plus one-click CSV export for every view.
 - **7 Languages**: Auto-detect browser language or switch on the fly (`English`, `简体中文`, `繁體中文`, `日本語`, `한국어`, `Español`, `Français`).
 
-## Local Installation (Unpacked)
+## Installation
+
+### Chrome / Edge / Brave / Arc / Opera (Unpacked)
 
 1. Clone or download this repository.
-2. Open `chrome://extensions/` in Chrome (or Edge / Brave / Arc).
+2. Open `chrome://extensions/` (or `edge://extensions/`).
 3. Enable **Developer mode** in the top-right corner.
 4. Click **Load unpacked** and select this `orbitx` folder.
 5. Refresh `https://x.com` and click the OrbitX floating button on the right.
+
+### Firefox 128+ (Desktop & Android)
+
+1. Build the Firefox release package using Node.js:
+   ```bash
+   node scripts/build.mjs
+   ```
+   This generates both `orbitx-chrome-v1.0.0.zip` and `orbitx-firefox-v1.0.0.zip` in the parent directory without affecting Chrome compatibility.
+2. **Temporary local test (Desktop)**: Open `about:debugging#/runtime/this-firefox` → click **Load Temporary Add-on…** → select `orbitx-firefox-v1.0.0.zip` (or select `manifest.firefox.json` after renaming/extracting).
+3. **Permanent install / Android**: Upload `orbitx-firefox-v1.0.0.zip` to [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) (free) for signed distribution on Firefox Desktop & Android.
 
 ## Privacy & Security
 
