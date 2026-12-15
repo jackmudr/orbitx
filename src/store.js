@@ -5,7 +5,22 @@
  */
 (() => {
   const FOLLOWER_CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
+  const DAY_MS = 24 * 3600 * 1000;
+  const BLUE_OBSERVATION_MS = 7 * DAY_MS;
   const RESTRICTED_FLAGS = new Set(['fake_account', 'timeout']);
+
+  function localDay(timestamp) {
+    const date = new Date(timestamp);
+    return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  }
+
+  function readBlueProfile(user) {
+    return {
+      name: (user.name || '').trim(),
+      handle: (user.screen_name || '').toLowerCase(),
+      avatar: (user.avatar || '').split(/[?#]/)[0].replace(/_(?:normal|bigger|mini|\d+x\d+)(?=\.[^./]+$)/i, ''),
+    };
+  }
 
   class OrbitXStore {
     constructor(accountId) {
@@ -23,6 +38,7 @@
         activity: {},
         nonFollowback: [],
         nonBlue: [],
+        blueHistory: {},
         inactive: [],
         viewsSnapshot: null,
         lastScanAt: 0,
@@ -48,6 +64,58 @@
       return (user.idleDays || 0) >= Number(filterMode);
     }
 
+    getNonBlueDuration(userId) {
+      const record = this.data.blueHistory[userId];
+      return record?.confirmed ? record.lastNoBlueAt - record.firstNoBlueAt : null;
+    }
+
+    getNonBlueGroup(user) {
+      if (user.blue !== false || !this.data.blueHistory[user.id]?.firstNoBlueAt) return 'unknown';
+      return this.getNonBlueDuration(user.id) >= BLUE_OBSERVATION_MS ? 'stable' : 'watching';
+    }
+
+    updateNonBlueList(currentMap, { endReached, partial, now }) {
+      const state = this.data;
+      const next = endReached && !partial
+        ? []
+        : state.nonBlue.filter((user) => !currentMap.has(user.id)).map((user) => ({ ...user, blue: null }));
+
+      for (const user of currentMap.values()) {
+        const previous = state.blueHistory[user.id];
+        if (user.blue === true) {
+          const profile = readBlueProfile(user);
+          if (previous?.lastKnownBlue) {
+            for (const key of Object.keys(profile)) profile[key] ||= previous.profile[key];
+          }
+          state.blueHistory[user.id] = { lastKnownBlue: true, profile };
+          continue;
+        }
+        if (user.blue !== false || partial) {
+          next.push({ ...user, blue: null });
+          continue;
+        }
+        if (!previous?.firstNoBlueAt) {
+          const profile = readBlueProfile(user);
+          const changes = previous?.lastKnownBlue
+            ? Object.keys(profile).filter((key) => profile[key] && previous.profile[key] && profile[key] !== previous.profile[key])
+            : [];
+          state.blueHistory[user.id] = {
+            lastKnownBlue: false,
+            lostBlue: previous?.lastKnownBlue === true,
+            changes,
+            firstNoBlueAt: now,
+            lastNoBlueAt: now,
+            confirmed: false,
+          };
+        } else if (now > previous.lastNoBlueAt) {
+          previous.lastNoBlueAt = now;
+          previous.confirmed ||= localDay(now) > localDay(previous.firstNoBlueAt);
+        }
+        next.push(user);
+      }
+      state.nonBlue = next;
+    }
+
     async load() {
       const res = await chrome.storage.local.get(this.storageKey);
       this.data = Object.assign(OrbitXStore.emptyState(), res[this.storageKey] || {});
@@ -55,8 +123,15 @@
       return this.data;
     }
 
-    async save() {
-      await chrome.storage.local.set({ [this.storageKey]: this.data });
+    async update(apply) {
+      const write = async () => {
+        await this.load();
+        const result = apply();
+        await chrome.storage.local.set({ [this.storageKey]: this.data });
+        return result;
+      };
+      // Other X tabs can write the same account while a scan is running.
+      return navigator.locks ? navigator.locks.request(this.storageKey, write) : write();
     }
 
     normalizeZeroFollowerBug() {
@@ -87,8 +162,11 @@
       }
     }
 
-    async commitScan(users, { endReached, partial, handle }) {
-      await this.load();
+    async commitScan(users, options) {
+      return this.update(() => this.applyScan(users, options));
+    }
+
+    applyScan(users, { endReached, partial, handle }) {
       const state = this.data;
       const now = Date.now();
       this.refreshFollowerCache(users, now);
@@ -151,15 +229,13 @@
 
       // 3. 分类列表归档
       const nextNfb = users.filter((u) => u.followedBy === false);
-      const nextNonBlue = users.filter((u) => !u.blue);
+      this.updateNonBlueList(currentMap, { endReached, partial, now });
 
       if (partial) {
         state.nonFollowback = state.nonFollowback.filter((u) => !currentMap.has(u.id)).concat(nextNfb);
-        state.nonBlue = (state.nonBlue || []).filter((u) => !currentMap.has(u.id)).concat(nextNonBlue);
         state.inactive = (state.inactive || []).filter((u) => !currentMap.has(u.id)).concat(nextInactive);
       } else {
         state.nonFollowback = nextNfb;
-        state.nonBlue = nextNonBlue;
         state.inactive = nextInactive;
         state.unknown = users.filter((u) => u.followedBy == null).length;
         state.lastScanAt = now;
@@ -167,47 +243,52 @@
       }
 
       if (handle) state.myHandle = handle;
-      await this.save();
       return newlyUnfollowed;
     }
 
     async markIgnored(userId) {
-      this.data.ignored[userId] = 1;
-      await this.save();
+      await this.update(() => { this.data.ignored[userId] = 1; });
     }
 
     async removeAfterUnfollow(userId) {
-      const s = this.data;
-      delete s.unfollowers[userId];
-      delete s.mutual[userId];
-      if (s.activity) delete s.activity[userId];
-      s.nonFollowback = s.nonFollowback.filter((u) => u.id !== userId);
-      s.nonBlue = (s.nonBlue || []).filter((u) => u.id !== userId);
-      s.inactive = (s.inactive || []).filter((u) => u.id !== userId);
-      s.lastCount = Math.max(0, s.lastCount - 1);
-      await this.save();
+      await this.update(() => {
+        const s = this.data;
+        delete s.unfollowers[userId];
+        delete s.mutual[userId];
+        if (s.activity) delete s.activity[userId];
+        delete s.blueHistory[userId];
+        s.nonFollowback = s.nonFollowback.filter((u) => u.id !== userId);
+        s.nonBlue = s.nonBlue.filter((u) => u.id !== userId);
+        s.inactive = (s.inactive || []).filter((u) => u.id !== userId);
+        s.lastCount = Math.max(0, s.lastCount - 1);
+      });
     }
 
-    patchUserProfile(userId, profile, activeRef) {
-      const targets = [
-        this.data.unfollowers[userId],
-        ...this.data.nonFollowback.filter((u) => u.id === userId),
-        ...(this.data.nonBlue || []).filter((u) => u.id === userId),
-        ...(this.data.inactive || []).filter((u) => u.id === userId),
-        activeRef,
-      ];
-      for (const item of targets) {
-        if (!item) continue;
-        item.bio = profile.bio || '';
-        if (profile.followers != null) item.followers = profile.followers;
-        if (profile.followingCount != null) item.followingCount = profile.followingCount;
-        if (profile.avatar) item.avatar = profile.avatar;
-      }
+    async saveHandle(handle) {
+      await this.update(() => { this.data.myHandle = handle; });
+    }
+
+    async patchUserProfile(userId, profile, activeRef) {
+      await this.update(() => {
+        const targets = [
+          this.data.unfollowers[userId],
+          ...this.data.nonFollowback.filter((u) => u.id === userId),
+          ...this.data.nonBlue.filter((u) => u.id === userId),
+          ...(this.data.inactive || []).filter((u) => u.id === userId),
+          activeRef,
+        ];
+        for (const item of targets) {
+          if (!item) continue;
+          item.bio = profile.bio || '';
+          if (profile.followers != null) item.followers = profile.followers;
+          if (profile.followingCount != null) item.followingCount = profile.followingCount;
+          if (profile.avatar) item.avatar = profile.avatar;
+        }
+      });
     }
 
     async saveViewsSnapshot(snapshot) {
-      this.data.viewsSnapshot = snapshot;
-      await this.save();
+      await this.update(() => { this.data.viewsSnapshot = snapshot; });
     }
 
     getActivitySummary() {

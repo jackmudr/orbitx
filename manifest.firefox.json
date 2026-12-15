@@ -3,7 +3,7 @@
   "default_locale": "en",
   "name": "__MSG_extName__",
   "short_name": "__MSG_extShort__",
-  "version": "1.0.0",
+  "version": "1.0.9",
   "description": "__MSG_extDesc__",
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["https://x.com/*", "https://twitter.com/*"],
@@ -46,7 +46,7 @@
     },
     {
       "css": ["src/theme.css"],
-      "js": ["src/i18n.js", "src/store.js", "src/ui.js"],
+      "js": ["src/i18n.js", "src/store.js", "src/ui.js", "src/timeline-views.js"],
       "matches": ["https://x.com/*", "https://twitter.com/*"],
       "run_at": "document_idle"
     }

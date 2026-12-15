@@ -18,6 +18,11 @@
   const BATCH_DELAY_MIN_MS = 3000;
   const BATCH_DELAY_MAX_MS = 7000;
   const PAGE_BATCH_SIZE = 100;
+  const NON_BLUE_GROUPS = {
+    stable: { label: 'nonBlueStable', hint: 'hintNonBlueStable' },
+    watching: { label: 'nonBlueWatching', hint: 'hintNonBlueWatching' },
+    unknown: { label: 'nonBlueUnknown', hint: 'hintNonBlueUnknown' },
+  };
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const RESERVED_HANDLES = new Set([
@@ -256,9 +261,12 @@
         onlyBlue: true,
         onlyNfbSub: false,
         sort: 'oldest',
+        nonBlueGroup: 'stable',
+        nonBlueSort: 'oldest',
         inactiveFilter: 'all',
         viewsRange: 'utc',
         viewsType: 'all',
+        viewsPane: 'list',
         viewsLoading: false,
         query: '',
         selected: new Set(),
@@ -275,7 +283,6 @@
       this.rowIndex = new Map();
       this.knownCache = new Map();
       this.profileCache = new Map();
-      this.profileSaveTimer = 0;
       this.hoverState = { showTimer: 0, hideTimer: 0, uid: null, anchor: null };
       this.themeRaf = 0;
       this.el = {};
@@ -335,8 +342,7 @@
             if (handle) {
               this.cachedHandle = handle;
               if (this.store && this.store.data.myHandle !== handle) {
-                this.store.data.myHandle = handle;
-                this.store.save();
+                await this.store.saveHandle(handle);
               }
             }
           }
@@ -420,7 +426,10 @@
         createEl('div', { className: 'ox-brand' }, [
           createEl('div', { className: 'ox-logo-box' }, [renderOrbitLogo(18)]),
           createEl('div', { style: 'min-width:0' }, [
-            createEl('div', { className: 'ox-title-row' }, [E.title, createEl('span', { className: 'ox-ver', text: 'v1.0' })]),
+            createEl('div', { className: 'ox-title-row' }, [
+              E.title,
+              createEl('span', { className: 'ox-ver', text: `v${chrome.runtime.getManifest().version}` }),
+            ]),
             E.sub,
           ]),
         ]),
@@ -491,6 +500,29 @@
       E.kindOdd = createEl('button', { onClick: () => this.selectKind('odd') }, [E.kOddTxt, E.cOdd]);
       E.kinds = createEl('div', { className: 'ox-kinds' }, [E.kindReal, E.kindOdd]);
 
+      E.nonBlueTabs = {};
+      E.nonBlueKinds = createEl('div', { className: 'ox-kinds wrap', hidden: true }, Object.keys(NON_BLUE_GROUPS).map((group) => {
+        const label = createEl('span');
+        const count = createEl('b');
+        const button = createEl('button', { onClick: () => this.selectNonBlueGroup(group) }, [label, count]);
+        E.nonBlueTabs[group] = { label, count, button };
+        return button;
+      }));
+
+      const makeCmt = (mode, txtKey, cntKey) => {
+        E[txtKey] = createEl('span');
+        E[cntKey] = createEl('b', { text: '0' });
+        return createEl('button', {
+          className: mode === 'list' ? 'on' : '',
+          onClick: () => this.selectViewsPane(mode),
+        }, [E[txtKey], E[cntKey]]);
+      };
+      E.cmtListBtn = makeCmt('list', 'cmtListTxt', 'cCmtList');
+      E.cmtInBtn = makeCmt('in', 'cmtInTxt', 'cCmtIn');
+      E.cmtGapBtn = makeCmt('gap', 'cmtGapTxt', 'cCmtGap');
+      E.cmtBothBtn = makeCmt('both', 'cmtBothTxt', 'cCmtBoth');
+      E.cmtKinds = createEl('div', { className: 'ox-kinds wrap', hidden: true }, [E.cmtListBtn, E.cmtInBtn, E.cmtGapBtn, E.cmtBothBtn]);
+
       // 7. 筛选与排序工具栏
       E.blueCheck = createEl('input', {
         type: 'checkbox',
@@ -519,18 +551,21 @@
       E.optOldest = createEl('option', { value: 'oldest', selected: true });
       E.optNewest = createEl('option', { value: 'newest' });
       E.optFollowers = createEl('option', { value: 'followers' });
+      E.optLongestNoBlue = createEl('option', { value: 'longestNoBlue' });
+      E.optShortestNoBlue = createEl('option', { value: 'shortestNoBlue' });
       E.sortSel = createEl(
         'select',
         {
           className: 'ox-sort',
           hidden: true,
           onChange: (e) => {
-            this.state.sort = e.target.value;
+            if (this.state.tab === 'nonBlue') this.state.nonBlueSort = e.target.value;
+            else this.state.sort = e.target.value;
             this.resetScroll();
             this.render();
           },
         },
-        [E.optOldest, E.optNewest, E.optFollowers]
+        [E.optOldest, E.optNewest, E.optFollowers, E.optLongestNoBlue, E.optShortestNoBlue]
       );
 
       E.optInaAll = createEl('option', { value: 'all', selected: true });
@@ -633,7 +668,9 @@
         E.pwrap,
         tabsWrap,
         E.viewsSummary,
+        E.cmtKinds,
         E.kinds,
+        E.nonBlueKinds,
         toolsBar,
         E.hint,
         E.list,
@@ -725,9 +762,14 @@
       E.optVTypeAll.textContent = t('viewsFilterAll');
       E.optVTypePost.textContent = t('viewsFilterPost');
       E.optVTypeReply.textContent = t('viewsFilterReply');
+      E.cmtListTxt.textContent = t('cmtList');
+      E.cmtInTxt.textContent = t('cmtIn');
+      E.cmtGapTxt.textContent = t('cmtGap');
+      E.cmtBothTxt.textContent = t('cmtBoth');
       E.kRealTxt.textContent = t('kindReal');
       E.kOddTxt.textContent = t('kindOdd');
       E.kindOdd.title = t('kindOddTitle');
+      for (const [group, { label }] of Object.entries(NON_BLUE_GROUPS)) E.nonBlueTabs[group].label.textContent = t(label);
       E.blueLbl.textContent = t('onlyBlue');
       E.onlyNfbLbl.textContent = t('onlyNfb');
       E.onlyNfbWrap.title = t('onlyNfbTitle');
@@ -735,6 +777,8 @@
       E.optOldest.textContent = t('sortOldest');
       E.optNewest.textContent = t('sortNewest');
       E.optFollowers.textContent = t('sortFollowers');
+      E.optLongestNoBlue.textContent = t('sortLongestNoBlue');
+      E.optShortestNoBlue.textContent = t('sortShortestNoBlue');
       E.inactiveSel.title = t('inactiveTitle');
       E.optInaAll.textContent = t('inactiveAll');
       E.optInaZero.textContent = t('inactiveZero');
@@ -771,13 +815,16 @@
       this.el.dock.classList.toggle('open', open);
       if (open) {
         this.syncTheme();
-        this.render();
         this.positionPanel();
-        if (!this.getHandle()) this.resolveAccount().then(() => this.render());
+        this.ensureAccount().then(() => {
+          this.render();
+          if (!this.getHandle()) this.resolveAccount().then(() => this.render());
+        });
       }
     }
 
     selectTab(tab) {
+      this.scheduleHideCard(true);
       this.state.tab = tab;
       this.state.selected.clear();
       this.el.tabUnf.classList.toggle('on', tab === 'unf');
@@ -787,6 +834,33 @@
       this.el.tabViews.classList.toggle('on', tab === 'views');
       this.resetScroll();
       this.render();
+    }
+
+    selectNonBlueGroup(group) {
+      this.scheduleHideCard(true);
+      this.state.nonBlueGroup = group;
+      this.state.selected.clear();
+      this.resetScroll();
+      this.render();
+    }
+
+    selectViewsPane(mode) {
+      this.state.viewsPane = mode;
+      this.resetScroll();
+      this.render();
+    }
+
+    async ensureAccount() {
+      const id = readCookieViewerId();
+      if (!id) return this.viewerId;
+      if (this.store && this.viewerId === String(id)) return this.viewerId;
+      this.viewerId = String(id);
+      this.cachedHandle = null;
+      this.cachedFollowingTotal = 0;
+      this.store = new StoreClass(this.viewerId);
+      await this.store.load();
+      if (this.store.data.myHandle) this.cachedHandle = this.store.data.myHandle;
+      return this.viewerId;
     }
 
     selectKind(kind) {
@@ -829,7 +903,10 @@
     getFilteredBase(tab) {
       const d = this.store.data;
       if (tab === 'nonBlue') {
-        return (d.nonBlue || []).filter((u) => !d.ignored[u.id] && (!this.state.onlyNfbSub || u.followedBy === false));
+        return d.nonBlue.filter((u) =>
+          !d.ignored[u.id] && (!this.state.onlyNfbSub || u.followedBy === false) &&
+          this.store.getNonBlueGroup(u) === this.state.nonBlueGroup
+        );
       }
       if (tab === 'inactive') {
         return (d.inactive || []).filter(
@@ -863,13 +940,20 @@
           return (b.followOrder ?? -1) - (a.followOrder ?? -1);
         });
       }
-      if (this.state.sort === 'followers') {
+      const sort = this.state.tab === 'nonBlue' ? this.state.nonBlueSort : this.state.sort;
+      if (sort === 'followers') {
         return list.sort((a, b) => (b.followers || 0) - (a.followers || 0));
       }
       return list.sort((a, b) => {
-        const oa = typeof a.followOrder === 'number' ? a.followOrder : -1;
-        const ob = typeof b.followOrder === 'number' ? b.followOrder : -1;
-        if (oa !== ob) return this.state.sort === 'oldest' ? ob - oa : oa - ob;
+        if (sort === 'longestNoBlue' || sort === 'shortestNoBlue') {
+          const durationA = this.store.getNonBlueDuration(a.id);
+          const durationB = this.store.getNonBlueDuration(b.id);
+          if (durationA == null && durationB != null) return 1;
+          if (durationB == null && durationA != null) return -1;
+          if (durationA !== durationB) return sort === 'longestNoBlue' ? durationB - durationA : durationA - durationB;
+        }
+        const order = (b.followOrder ?? -1) - (a.followOrder ?? -1);
+        if (order) return sort === 'newest' ? -order : order;
         return (b.followers || 0) - (a.followers || 0);
       });
     }
@@ -889,11 +973,7 @@
           (this.state.onlyBlue ? t('hintNfbBlueOnly') : '');
         if (all.length && !all.some((u) => typeof u.followOrder === 'number')) text += t('hintNfbRescanOrder');
       } else if (this.state.tab === 'nonBlue') {
-        const allNb = (d.nonBlue || []).filter((u) => !d.ignored[u.id]);
-        const mutualNb = allNb.filter((u) => u.followedBy === true).length;
-        if (!d.lastScanAt) text = t('hintNonBlueFirst');
-        else if (!allNb.length && d.lastCount && !(d.nonBlue && d.nonBlue.length)) text = t('hintNonBlueEmpty');
-        else text = t('hintNonBlue', { total: allNb.length, mutual: mutualNb, nfb: allNb.length - mutualNb });
+        text = t(NON_BLUE_GROUPS[this.state.nonBlueGroup].hint);
       } else {
         const { tracked, spanDays, zeroCount } = this.store.getActivitySummary();
         text = !tracked ? t('hintInactiveFirst') : t('hintInactive', { tracked, days: spanDays, zero: zeroCount });
@@ -935,17 +1015,55 @@
       return null;
     }
 
+    buildNonBlueRowStatus(user) {
+      const record = this.store.data.blueHistory[user.id];
+      const group = this.store.getNonBlueGroup(user);
+      const details = [];
+      if (group === 'unknown') {
+        const last = record ? t(record.lastKnownBlue ? 'nonBlueLastBlue' : 'nonBlueLastNoBlue') : t('nonBlueNoHistory');
+        details.push(last);
+      }
+      if (record?.firstNoBlueAt) {
+        const date = formatTimestamp(record.firstNoBlueAt);
+        const duration = this.store.getNonBlueDuration(user.id);
+        if (duration == null) {
+          details.push(t('nonBlueFirstSeen', { date }));
+        } else {
+          const days = Math.floor(duration / 86400000);
+          const period = days ? t('nonBlueDays', { n: days }) : t('nonBlueUnderDay');
+          details.push(t('nonBlueObserved', { period, date }));
+        }
+      }
+      if (record?.lostBlue && group === 'watching') {
+        const labels = { avatar: 'nonBlueAvatarChanged', name: 'nonBlueNameChanged', handle: 'nonBlueHandleChanged' };
+        const changes = record.changes.map((field) => t(labels[field])).join(' · ');
+        details.push(t('nonBlueLost', { reason: changes || t('nonBlueReasonUnknown') }));
+      }
+      return createEl('div', {
+        className: 'ox-meta',
+        text: details.join(' · '),
+        title: record?.lastNoBlueAt ? t('nonBlueLastChecked', { date: formatTimestamp(record.lastNoBlueAt) }) : undefined,
+      });
+    }
+
+    canSelectInBatch(user) {
+      return this.state.tab !== 'nonBlue' || this.store.getNonBlueGroup(user) === 'stable';
+    }
+
     renderRow(user) {
       const status = this.state.rowStatus[user.id];
       const metaSpan = createEl('span', { text: this.buildRowMeta(user) });
       this.rowIndex.set(user.id, { user, metaSpan });
+      const canSelect = this.canSelectInBatch(user);
 
       return createEl('div', { className: 'ox-row' }, [
         createEl('input', {
           type: 'checkbox',
           checked: this.state.selected.has(user.id),
+          disabled: !canSelect,
+          title: canSelect ? undefined : t('nonBlueProtected'),
           onChange: (e) => {
-            if (e.target.checked) this.state.selected.add(user.id);
+            if (e.target.checked && canSelect) this.state.selected.add(user.id);
             else this.state.selected.delete(user.id);
             this.refreshFooter();
           },
@@ -969,11 +1087,12 @@
             metaSpan,
             status ? createEl('span', { className: `ox-rs${status.err ? ' err' : ''}`, text: ` · ${status.text}` }) : null,
           ]),
+          this.state.tab === 'nonBlue' ? this.buildNonBlueRowStatus(user) : null,
         ]),
         createEl('div', { className: 'ox-acts' }, [
           createEl('button', {
             className: 'ox-btn sm danger',
-            disabled: this.state.bulking,
+            disabled: this.state.bulking || (this.state.tab === 'nonBlue' && this.state.scanning),
             text: t('unfollowBtn'),
             onClick: () => this.unfollowOne(user),
           }),
@@ -988,9 +1107,11 @@
     }
 
     refreshFooter() {
-      const total = this.state.visibleList.length;
+      const total = this.state.visibleList.filter((user) => this.canSelectInBatch(user)).length;
       const selCount = this.state.selected.size;
       this.el.selN.textContent = selCount ? t('selectedN', { n: selCount }) : '';
+      this.el.allCheck.disabled = this.state.tab === 'nonBlue' && !total;
+      this.el.bulkBtn.disabled = this.state.tab === 'nonBlue' && !this.state.bulking && (!total || this.state.scanning);
       this.el.allCheck.checked = total > 0 && selCount === total;
     }
 
@@ -1006,6 +1127,120 @@
       if (!snap || !Array.isArray(snap.items)) return [];
       const cutoff = this.getViewsCutoffMs();
       return snap.items.filter((it) => it.createdAt >= cutoff).sort((a, b) => b.views - a.views || b.createdAt - a.createdAt);
+    }
+
+    getCommentSnapshot() {
+      const snap = this.store?.data?.viewsSnapshot;
+      if (!snap?.comments) return null;
+      if (snap.accountId && this.viewerId && String(snap.accountId) !== String(this.viewerId)) return null;
+      return snap.comments;
+    }
+
+    getCommentRows() {
+      const people = this.getCommentSnapshot()?.people || [];
+      const mode = this.state.viewsPane;
+      let rows = people;
+      if (mode === 'in') rows = people.filter((row) => row.inn > 0);
+      else if (mode === 'gap') rows = people.filter((row) => row.out > 0 && row.inn === 0);
+      else if (mode === 'both') rows = people.filter((row) => row.out > 0 && row.inn > 0);
+      if (this.state.query) {
+        const q = this.state.query;
+        rows = rows.filter((row) =>
+          (row.handle || '').toLowerCase().includes(q) ||
+          (row.name || '').toLowerCase().includes(q) ||
+          (row.outLatestText || '').toLowerCase().includes(q) ||
+          (row.inLatestText || '').toLowerCase().includes(q)
+        );
+      }
+      const score = (row) => (mode === 'in' ? row.inn : mode === 'both' ? row.out + row.inn : row.out);
+      const time = (row) => (mode === 'in' ? row.inLatestAt : row.outLatestAt);
+      return rows.slice().sort((a, b) => score(b) - score(a) || time(b) - time(a));
+    }
+
+    renderCommentPane(myHandle, commentSnap) {
+      const E = this.el;
+      const summary = commentSnap?.summary || null;
+      const hasSnap = Boolean(this.store?.data?.viewsSnapshot);
+      const winLabel = this.state.viewsRange === 'utc' ? t('viewsRangeUtc') : t('viewsRange24h');
+      const account = myHandle ? `@${myHandle}` : this.viewerId ? `ID:${this.viewerId}` : '';
+      E.vsTotalVal.textContent = summary ? fmtNum(summary.inboundComments) : '—';
+      E.vsTotalLbl.textContent = t('cmtInComments');
+      E.vsTotalSub.textContent = summary ? t('cmtPeople', { n: summary.inboundPeople }) : '—';
+      E.vsPostsVal.textContent = summary ? fmtNum(summary.gapComments) : '—';
+      E.vsPostsLbl.textContent = t('cmtGapComments');
+      E.vsPostsSub.textContent = summary ? t('cmtPeople', { n: summary.gapPeople }) : '—';
+      E.vsRepliesVal.textContent = summary ? fmtNum(summary.mutualPeople) : '—';
+      E.vsRepliesLbl.textContent = t('cmtBoth');
+      E.vsRepliesSub.textContent = summary ? t('cmtOutComments', { n: summary.outboundComments, people: summary.outboundPeople }) : '—';
+      E.viewsSummary.hidden = false;
+      E.hint.textContent = t('cmtHint', {
+        window: winLabel,
+        account: account || '—',
+        posts: summary ? summary.postReplyCount : 0,
+        known: summary ? summary.inboundComments : 0,
+      });
+      E.hint.hidden = false;
+
+      const filtered = hasSnap ? this.getCommentRows() : [];
+      this.state.visibleList = filtered;
+      this.rowIndex.clear();
+      const slice = filtered.slice(0, this.state.limit);
+      const emptyText = !hasSnap ? t('cmtEmptyFirst') : !commentSnap ? t('cmtNeedRefresh') : t('cmtEmpty');
+      const nodes = slice.length
+        ? slice.map((row) => this.renderCommentRow(row, myHandle))
+        : [createEl('div', { className: 'ox-empty', text: emptyText })];
+      if (filtered.length > slice.length) {
+        nodes.push(
+          createEl('button', {
+            className: 'ox-more',
+            text: t('showMore', { n: filtered.length - slice.length }),
+            onClick: () => {
+              this.state.limit += PAGE_BATCH_SIZE;
+              this.render();
+            },
+          })
+        );
+      }
+      const prevTop = E.list.scrollTop;
+      E.list.replaceChildren(...nodes);
+      E.list.scrollTop = prevTop;
+    }
+
+    renderCommentRow(row, myHandle) {
+      const mode = this.state.viewsPane;
+      const outbound = mode !== 'in';
+      const linkId = outbound ? row.outLatestId : row.inLatestId;
+      const linkHandle = outbound ? myHandle : row.handle;
+      const href = linkId
+        ? linkHandle
+          ? `/${linkHandle}/status/${linkId}`
+          : `/i/web/status/${linkId}`
+        : row.handle
+          ? `/${row.handle}`
+          : '#';
+      const bits = [
+        t('cmtCounts', { out: row.out || 0, inn: row.inn || 0 }),
+        row.out ? t('cmtOutViews', { views: fmtNum(row.outViews || 0), likes: fmtNum(row.outLikes || 0) }) : '',
+      ].filter(Boolean);
+      const latestTime = outbound ? row.outLatestAt : row.inLatestAt;
+      const latestText = outbound ? row.outLatestText : row.inLatestText;
+      const otherText = mode === 'both' ? (outbound ? row.inLatestText : row.outLatestText) : row.inTargetText;
+      return createEl('a', { className: 'ox-vrow', href, target: '_blank', rel: 'noopener' }, [
+        createEl('div', { className: 'ox-vmain' }, [
+          createEl('div', { className: 'ox-vtop' }, [
+            createEl('span', { className: 'ox-tag post', text: row.name || `@${row.handle}` }),
+            createEl('span', { className: 'ox-vtime', text: `@${row.handle}` }),
+            latestTime ? createEl('span', { className: 'ox-vtime', text: formatTimestamp(latestTime) }) : null,
+          ].filter(Boolean)),
+          createEl('div', { className: 'ox-vtext', text: latestText || '—' }),
+          otherText ? createEl('div', { className: 'ox-vtext', text: otherText }) : null,
+          createEl('div', { className: 'ox-vmetrics' }, bits.map((text) => createEl('span', { text }))),
+        ]),
+        createEl('div', { className: 'ox-vright' }, [
+          createEl('div', { className: 'ox-vnum', text: fmtNum(outbound ? row.out : row.inn) }),
+          createEl('div', { className: 'ox-vlbl', text: outbound ? t('cmtOutShort') : t('cmtInShort') }),
+        ]),
+      ]);
     }
 
     renderViewRow(item, myHandle) {
@@ -1043,6 +1278,7 @@
       this.el.viewsBtn.textContent = t('viewsScanning');
       this.setStatusText(t('viewsScanning'));
       try {
+        await this.ensureAccount();
         const acc = await this.resolveAccount();
         if (!acc.viewerId) {
           this.setStatusText(t('progNoAccount'));
@@ -1059,14 +1295,21 @@
           this.setStatusText(t('viewsFailed', { err: resp?.error || t('unknownErr') }));
           return;
         }
-        await this.store.saveViewsSnapshot({ fetchedAt: resp.fetchedAt || Date.now(), items: resp.items || [] });
+        await this.store.saveViewsSnapshot({
+          fetchedAt: resp.fetchedAt || Date.now(),
+          items: resp.items || [],
+          comments: resp.comments || null,
+          accountId: this.viewerId,
+          handle: acc.handle || this.getHandle() || '',
+        });
         const winItems = this.getViewsWindowItems();
         const posts = winItems.filter((x) => x.type === 'post').length;
         const replies = winItems.length - posts;
         const totalViews = winItems.reduce((sum, x) => sum + (x.views || 0), 0);
         this.setStatusText(
           t('viewsUpdated', { total: winItems.length, posts, replies, views: fmtNum(totalViews) }) +
-            (resp.rateLimited ? ' (429)' : '')
+            (resp.rateLimited ? ' (429)' : '') +
+            (resp.warning ? ` · ${resp.warning}` : '')
         );
         this.render();
       } finally {
@@ -1082,6 +1325,7 @@
       const d = this.store.data;
       const E = this.el;
       const isViewsTab = this.state.tab === 'views';
+      const isNonBlueTab = this.state.tab === 'nonBlue';
 
       const handle = this.getHandle();
       const identity = handle ? `@${handle}` : this.viewerId ? `ID:${this.viewerId}` : '';
@@ -1090,7 +1334,11 @@
         (d.lastScanAt ? t('lastScanSub', { date: formatTimestamp(d.lastScanAt), count: d.lastCount }) : t('neverScanned'));
 
       const nfbTotal = d.nonFollowback.filter((u) => !d.ignored[u.id]).length;
-      const nonBlueTotal = (d.nonBlue || []).filter((u) => !d.ignored[u.id]).length;
+      const nonBlueCounts = { stable: 0, watching: 0, unknown: 0 };
+      for (const user of d.nonBlue) {
+        if (!d.ignored[user.id]) nonBlueCounts[this.store.getNonBlueGroup(user)]++;
+      }
+      const nonBlueTotal = nonBlueCounts.stable + nonBlueCounts.watching;
       const mutualApprox = d.lastScanAt ? Math.max(0, d.lastCount - d.nonFollowback.length) : null;
 
       E.statFollowingVal.textContent = d.lastScanAt ? fmtNum(d.lastCount) : '—';
@@ -1107,26 +1355,54 @@
       E.cOdd.textContent = String(unfAll.length - genuineN);
       E.cNfb.textContent = String(nfbTotal);
       E.cNonBlue.textContent = String(nonBlueTotal);
+      for (const [group, { button, count }] of Object.entries(E.nonBlueTabs)) {
+        const active = group === this.state.nonBlueGroup;
+        count.textContent = String(nonBlueCounts[group]);
+        button.classList.toggle('on', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
       E.cInactive.textContent = String((d.inactive || []).filter((u) => !d.ignored[u.id] && StoreClass.matchesInactiveFilter(u, 'all')).length);
       E.cViews.textContent = String(winViewsAll.length);
 
+      const commentSnap = this.getCommentSnapshot();
+      const commentSummary = commentSnap?.summary || null;
+      const isCommentPane = isViewsTab && this.state.viewsPane !== 'list';
+      E.cCmtList.textContent = String(winViewsAll.length);
+      E.cCmtIn.textContent = String(commentSummary?.inboundPeople || 0);
+      E.cCmtGap.textContent = String(commentSummary?.gapPeople || 0);
+      E.cCmtBoth.textContent = String(commentSummary?.mutualPeople || 0);
+      E.cmtListBtn.classList.toggle('on', this.state.viewsPane === 'list');
+      E.cmtInBtn.classList.toggle('on', this.state.viewsPane === 'in');
+      E.cmtGapBtn.classList.toggle('on', this.state.viewsPane === 'gap');
+      E.cmtBothBtn.classList.toggle('on', this.state.viewsPane === 'both');
+
       E.scanBtn.hidden = isViewsTab || this.state.scanning;
       E.viewsBtn.hidden = !isViewsTab;
-      E.viewsSummary.hidden = !isViewsTab;
+      E.viewsSummary.hidden = !isViewsTab || isCommentPane;
+      E.cmtKinds.hidden = !isViewsTab;
       E.kinds.hidden = this.state.tab !== 'unf';
-      E.blueWrap.hidden = isViewsTab || this.state.tab === 'nonBlue' || this.state.tab === 'inactive';
-      E.onlyNfbWrap.hidden = isViewsTab || (this.state.tab !== 'nonBlue' && this.state.tab !== 'inactive');
-      E.sortSel.hidden = isViewsTab || (this.state.tab !== 'nfb' && this.state.tab !== 'nonBlue');
-      E.sortSel.value = this.state.sort;
+      E.nonBlueKinds.hidden = !isNonBlueTab;
+      E.blueWrap.hidden = isViewsTab || isNonBlueTab || this.state.tab === 'inactive';
+      E.onlyNfbWrap.hidden = !isNonBlueTab && this.state.tab !== 'inactive';
+      E.sortSel.hidden = !isNonBlueTab && this.state.tab !== 'nfb';
+      E.optLongestNoBlue.hidden = E.optLongestNoBlue.disabled = !isNonBlueTab;
+      E.optShortestNoBlue.hidden = E.optShortestNoBlue.disabled = !isNonBlueTab;
+      E.sortSel.value = isNonBlueTab ? this.state.nonBlueSort : this.state.sort;
       E.inactiveSel.hidden = this.state.tab !== 'inactive';
       E.inactiveSel.value = this.state.inactiveFilter;
       E.viewsRangeSel.hidden = !isViewsTab;
       E.viewsRangeSel.value = this.state.viewsRange;
-      E.viewsTypeSel.hidden = !isViewsTab;
+      E.viewsTypeSel.hidden = !isViewsTab || isCommentPane;
       E.viewsTypeSel.value = this.state.viewsType;
-      E.allWrap.hidden = isViewsTab;
-      E.bulkBtn.hidden = isViewsTab;
-      E.selN.hidden = isViewsTab;
+      const showBulk = !isViewsTab && (!isNonBlueTab || this.state.nonBlueGroup === 'stable');
+      E.allWrap.hidden = !showBulk;
+      E.bulkBtn.hidden = !showBulk && !this.state.bulking;
+      E.selN.hidden = !showBulk;
+
+      if (isCommentPane) {
+        this.renderCommentPane(handle, commentSnap);
+        return;
+      }
 
       if (isViewsTab) {
         const posts = winViewsAll.filter((x) => x.type === 'post');
@@ -1136,6 +1412,9 @@
         const totalViews = postViews + replyViews;
         const hasSnap = Boolean(d.viewsSnapshot);
 
+        E.vsTotalLbl.textContent = t('viewsTotalLbl');
+        E.vsPostsLbl.textContent = t('viewsPostsLbl');
+        E.vsRepliesLbl.textContent = t('viewsRepliesLbl');
         E.vsTotalVal.textContent = hasSnap ? fmtNum(totalViews) : '—';
         E.vsTotalSub.textContent = hasSnap ? t('viewsSubTotal', { n: winViewsAll.length }) : '—';
         E.vsPostsVal.textContent = hasSnap ? fmtNum(postViews) : '—';
@@ -1184,7 +1463,7 @@
 
       const list = this.computeVisibleList();
       this.state.visibleList = list;
-      const validIds = new Set(list.map((u) => u.id));
+      const validIds = new Set(list.filter((u) => this.canSelectInBatch(u)).map((u) => u.id));
       for (const id of [...this.state.selected]) {
         if (!validIds.has(id)) this.state.selected.delete(id);
       }
@@ -1283,14 +1562,13 @@
 
     hydrateUserProfile(user) {
       if (user.bio !== undefined || this.profileCache.has(user.id)) return;
+      const store = this.store;
       const req = this.bridge.request('USER_PROFILE', { screenName: user.screen_name });
       this.profileCache.set(user.id, req);
-      req.then((resp) => {
+      req.then(async (resp) => {
         if (!resp?.ok || !resp.user) return;
-        this.store.patchUserProfile(user.id, resp.user, user);
-        clearTimeout(this.profileSaveTimer);
-        this.profileSaveTimer = setTimeout(() => this.store.save(), 2000);
-        if (this.hoverState.uid === user.id && !this.el.card.hidden && this.hoverState.anchor?.isConnected) {
+        await store.patchUserProfile(user.id, resp.user, user);
+        if (this.store === store && this.hoverState.uid === user.id && !this.el.card.hidden && this.hoverState.anchor?.isConnected) {
           this.openHoverCard(this.hoverState.anchor, user);
         }
       });
@@ -1300,17 +1578,19 @@
       clearTimeout(this.hoverState.hideTimer);
       this.hoverState.uid = user.id;
       this.hoverState.anchor = anchor;
-      this.hydrateUserProfile(user);
+      const useLocalProfile = this.state.tab === 'nonBlue';
+      if (!useLocalProfile) this.hydrateUserProfile(user);
 
       const url = `/${user.screen_name}`;
-      const avatarBig = (user.avatar || '').replace(/_(normal|bigger|mini)\.(\w+)$/, '_200x200.$2');
+      const avatar = user.avatar || '';
+      const cardAvatar = useLocalProfile ? avatar : avatar.replace(/_(normal|bigger|mini)\.(\w+)$/, '_200x200.$2');
       const fullNum = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
-      const knownBox = createEl('div', { className: 'ox-hc-known loading' });
-      this.hydrateKnownBox(user, knownBox);
+      const knownBox = useLocalProfile ? null : createEl('div', { className: 'ox-hc-known loading' });
+      if (knownBox) this.hydrateKnownBox(user, knownBox);
 
       const nodes = [
         createEl('div', { className: 'ox-hc-top' }, [
-          createEl('a', { href: url, target: '_blank', rel: 'noopener' }, [createEl('img', { className: 'ox-hc-av', src: avatarBig, alt: '' })]),
+          createEl('a', { href: url, target: '_blank', rel: 'noopener' }, [createEl('img', { className: 'ox-hc-av', src: cardAvatar, alt: '' })]),
           createEl(
             'button',
             {
@@ -1405,6 +1685,7 @@
       if (this.state.scanning || this.state.bulking) return;
       this.setStatusText(t('progDetecting'));
       const acc = await this.resolveAccount();
+      if (this.state.scanning || this.state.bulking) return;
       if (!acc.viewerId) return this.setStatusText(t('progNoAccount'));
 
       const targetPath = acc.handle ? `/${acc.handle}/following` : null;
@@ -1431,9 +1712,9 @@
         expectTotal: this.scanTracker.total,
       });
       if (token !== this.scanTracker.token) return;
-      this.setScanningState(false);
 
       if (resp.needScroll) {
+        this.setScanningState(false);
         const err = resp.fastErr || t('unknownErr');
         if (targetPath) {
           sessionStorage.setItem('orbitx_autoscan', '1');
@@ -1446,7 +1727,12 @@
         }
         return;
       }
-      await this.completeScan(resp, Date.now() - this.scanTracker.startedAt);
+      try {
+        await this.completeScan(resp, Date.now() - this.scanTracker.startedAt);
+      } finally {
+        this.setScanningState(false);
+        this.render();
+      }
     }
 
     async completeScan(resp, elapsedMs) {
@@ -1499,7 +1785,9 @@
     toggleSelectAll(checked) {
       this.state.selected.clear();
       if (checked) {
-        for (const u of this.state.visibleList) this.state.selected.add(u.id);
+        for (const u of this.state.visibleList) {
+          if (this.canSelectInBatch(u)) this.state.selected.add(u.id);
+        }
       }
       this.render();
     }
@@ -1536,8 +1824,9 @@
     }
 
     async unfollowOne(user) {
-      if (this.state.bulking) return;
-      if (!confirm(t('confirmSingleUnfollow', { name: user.screen_name }))) return;
+      if (this.state.bulking || (this.state.tab === 'nonBlue' && this.state.scanning)) return;
+      const message = this.canSelectInBatch(user) ? 'confirmSingleUnfollow' : 'confirmNonBlueUnfollow';
+      if (!confirm(t(message, { name: user.screen_name }))) return;
       await this.performUnfollow(user);
     }
 
@@ -1547,7 +1836,14 @@
         this.el.bulkBtn.textContent = t('scanStopping');
         return;
       }
-      const targets = this.state.visibleList.filter((u) => this.state.selected.has(u.id));
+      if (this.state.tab === 'nonBlue') {
+        if (this.state.scanning) return;
+        const store = this.store;
+        await store.load();
+        if (this.store !== store || this.state.tab !== 'nonBlue' || this.state.scanning || this.state.bulking) return;
+        this.render();
+      }
+      const targets = this.state.visibleList.filter((u) => this.state.selected.has(u.id) && this.canSelectInBatch(u));
       if (!targets.length) return this.setStatusText(t('bulkSelectFirst'));
       if (!confirm(t('confirmBulkUnfollow', { n: targets.length, min: BATCH_DELAY_MIN_MS / 1000, max: BATCH_DELAY_MAX_MS / 1000 }))) return;
 
@@ -1581,6 +1877,32 @@
     exportCsv() {
       const list = this.state.visibleList;
       if (!list.length) return this.setStatusText(t('csvEmpty'));
+      if (this.state.tab === 'views' && this.state.viewsPane !== 'list') {
+        const rows = [t('cmtCsvHeaders')].concat(
+          list.map((row) => [
+            row.handle,
+            row.name,
+            row.out,
+            row.inn,
+            row.outViews,
+            row.outLikes,
+            row.outLatestAt ? formatTimestamp(row.outLatestAt) : '',
+            row.outLatestText,
+            row.inLatestAt ? formatTimestamp(row.inLatestAt) : '',
+            row.inLatestText,
+            row.inTargetText,
+          ])
+        );
+        const csv = '\ufeff' + rows.map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+        const link = createEl('a', {
+          href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
+          download: `orbitx-${t('cmtCsvFile')}-${this.getHandle() || 'account'}-${formatTimestamp(Date.now()).slice(0, 10)}.csv`,
+        });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        return;
+      }
       if (this.state.tab === 'views') {
         const myHandle = this.getHandle();
         const rows = [t('viewsCsvHeaders')].concat(
@@ -1617,13 +1939,17 @@
           `@${u.screen_name}`,
           `${location.origin}/${u.screen_name}`,
           u.followers,
-          u.blue ? t('csvYes') : t('csvNo'),
+          u.blue == null || (this.state.tab === 'nonBlue' && this.store.getNonBlueGroup(u) === 'unknown')
+            ? ''
+            : t(u.blue ? 'csvYes' : 'csvNo'),
           this.state.tab === 'unf'
             ? stateCopy[StoreClass.classifyAccount(u)]
             : this.state.tab === 'nonBlue'
-              ? u.followedBy === true
-                ? t('csvStateNonBlueMutual')
-                : t('csvStateNonBlueNfb')
+              ? this.store.getNonBlueGroup(u) === 'unknown'
+                ? t('nonBlueUnknown')
+                : u.followedBy === true
+                  ? t('csvStateNonBlueMutual')
+                  : t('csvStateNonBlueNfb')
               : this.state.tab === 'inactive'
                 ? u.statuses === 0
                   ? t('csvStateZero')

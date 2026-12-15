@@ -234,6 +234,7 @@
 
 /* 二级分类胶囊 */
 #orbitx-root .ox-kinds { display: flex; justify-content: center; gap: 6px; padding: 0 16px 8px; }
+#orbitx-root .ox-kinds.wrap { flex-wrap: wrap; }
 #orbitx-root .ox-kinds button {
   border: 1px solid var(--ox-line); background: var(--ox-card); color: var(--ox-muted);
   border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-weight: 600; cursor: pointer;
@@ -250,7 +251,7 @@
 }
 #orbitx-root .ox-sort {
   border: 1px solid var(--ox-line); background: var(--ox-surface); color: var(--ox-fg);
-  border-radius: 10px; padding: 5px 8px; font-size: 12px; font-weight: 600; cursor: pointer; outline: none; flex: none;
+  border-radius: 10px; padding: 5px 8px; font-size: 12px; font-weight: 600; cursor: pointer; outline: none; flex: none; max-width: 55%;
 }
 #orbitx-root .ox-sort:focus { border-color: var(--ox-brand); }
 #orbitx-root .ox-q {
@@ -397,4 +398,25 @@
 }
 @media (prefers-reduced-motion: reduce) {
   #orbitx-root * { animation: none !important; transition: none !important; }
+}
+/* This indicator is the only OrbitX element inside X's post action bar. */
+[data-orbitx-timeline-views] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  align-self: center;
+  gap: 3px;
+  color: #71767b;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+[data-orbitx-timeline-views] svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }

@@ -52,6 +52,58 @@
   const RE_FOLLOWING_OP = /\/graphql\/([^/]+)\/Following(?:\?|$)/;
   const RE_ANY_GQL = /\/graphql\/([^/]+)\/([A-Za-z0-9_]+)(?:\?|$)/;
   const RE_ACCOUNT_API = /\/(account\/(settings|verify_credentials)\.json|graphql\/[^/]+\/Viewer)(?:\?|$)/;
+  const RE_POST_FEED_OP = /\/graphql\/[^/]+\/(?:\w*Timeline\w*|UserTweets(?:AndReplies)?|UserMedia|UserLikes|Likes|Bookmarks|TweetDetail|TweetResults?ByRestIds?)(?:\?|$)/i;
+  const TIMELINE_VIEW_CACHE_LIMIT = 3000;
+  const PROFILE_TIMELINES = {
+    UserOriginalsTimeline: { withQuickPromoteEligibilityTweetFields: true },
+    UserRepliesTimeline: { withCommunity: true },
+  };
+
+  // X's profile timelines use the web client's GraphQL feature switches.
+  const PROFILE_TIMELINE_FEATURES = {
+    rweb_video_screen_enabled: false,
+    rweb_cashtags_enabled: true,
+    profile_label_improvements_pcf_label_in_post_enabled: true,
+    responsive_web_profile_redirect_enabled: true,
+    rweb_tipjar_consumption_enabled: false,
+    verified_phone_label_enabled: false,
+    creator_subscriptions_tweet_preview_api_enabled: true,
+    responsive_web_graphql_timeline_navigation_enabled: true,
+    premium_content_api_read_enabled: false,
+    communities_web_enable_tweet_community_results_fetch: true,
+    c9s_tweet_anatomy_moderator_badge_enabled: true,
+    responsive_web_grok_analyze_button_fetch_trends_enabled: false,
+    responsive_web_grok_analyze_post_followups_enabled: true,
+    rweb_cashtags_composer_attachment_enabled: true,
+    responsive_web_jetfuel_frame: true,
+    rweb_sports_post_context_enabled: true,
+    x_elections_post_context_enabled: true,
+    responsive_web_grok_share_attachment_enabled: true,
+    responsive_web_grok_annotations_enabled: true,
+    articles_preview_enabled: true,
+    responsive_web_edit_tweet_api_enabled: true,
+    rweb_conversational_replies_downvote_enabled: false,
+    graphql_is_translatable_rweb_tweet_is_translatable_enabled: true,
+    view_counts_everywhere_api_enabled: true,
+    longform_notetweets_consumption_enabled: true,
+    responsive_web_twitter_article_tweet_consumption_enabled: true,
+    content_disclosure_indicator_enabled: true,
+    content_disclosure_ai_generated_indicator_enabled: true,
+    responsive_web_grok_show_grok_translated_post: true,
+    responsive_web_grok_analysis_button_from_backend: true,
+    post_ctas_fetch_enabled: false,
+    freedom_of_speech_not_reach_fetch_enabled: true,
+    standardized_nudges_misinfo: true,
+    tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled: true,
+    longform_notetweets_rich_text_read_enabled: true,
+    longform_notetweets_inline_media_enabled: false,
+    responsive_web_nested_quote_preview_enabled: true,
+    responsive_web_grok_image_annotation_enabled: true,
+    responsive_web_grok_imagine_annotation_enabled: true,
+    responsive_web_made_on_x_label_enabled: false,
+    responsive_web_grok_community_note_auto_translation_is_enabled: true,
+    responsive_web_enhance_cards_enabled: false,
+  };
 
   const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -163,7 +215,7 @@
       screen_name: core.screen_name || legacy.screen_name || '',
       name: core.name || legacy.name || '',
       avatar: node.avatar?.image_url || legacy.profile_image_url_https || '',
-      blue: Boolean(node.is_blue_verified),
+      blue: typeof node.is_blue_verified === 'boolean' ? node.is_blue_verified : null,
       verifiedType: node.verification?.verified_type || legacy.verified_type || '',
       followers,
       followedBy: isFollowingMe === undefined || isFollowingMe === null ? null : Boolean(isFollowingMe),
@@ -175,80 +227,306 @@
     };
   }
 
-  const DEFAULT_RELAY_VARS = Object.freeze({
-    __relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider: true,
-    __relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider: true,
-    __relay_internal__pv__replydownvoteenabledrelayprovider: false,
-    __relay_internal__pv__postctafetchenabledrelayprovider: false,
-    __relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider: true,
-    __relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider: true,
-    __relay_internal__pv__liveeventpostcontextenabledrelayprovider: true,
-    __relay_internal__pv__xclientsfeaturestweetsportspostcontextenabledrelayprovider: true,
-    __relay_internal__pv__timelineuserbioautotranslationrelayprovider: true,
-  });
+  function readGraphqlError(body) {
+    const err = body?.errors?.[0];
+    if (!err || typeof err !== 'object') return { message: '', variable: '' };
+    const path = Array.isArray(err.path) ? err.path : [];
+    const variable = path[0] === 'variable' && typeof path[1] === 'string' ? path[1] : '';
+    return { message: String(err.message || ''), variable };
+  }
 
-  const FALLBACK_ORIGINALS_QID = 'AmKuSHqE8nVKyApBx2ZB8Q';
-  const FALLBACK_REPLIES_QID = 'AwlrNOqa7VAB68OIuRQxPw';
+  function readCount(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim() && !Number.isNaN(Number(value))) return Number(value);
+    if (value && typeof value === 'object') {
+      if (value.count != null) return readCount(value.count);
+      if (value.value != null) return readCount(value.value);
+    }
+    return 0;
+  }
 
-  // 提取推文/回复时间线中的条目与分页游标（兼容 2026 Relay 新结构与旧版 legacy 结构）
+  function readViewCount(node) {
+    for (const field of [
+      node?.views, node?.ext_views, node?.legacy?.ext_views,
+      node?.view_count, node?.counts?.view_count, node?.legacy?.view_count, node?.legacy?.views_count,
+    ]) {
+      const value = field?.count ?? field?.value ?? field;
+      const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+      if (Number.isSafeInteger(count) && count >= 0) return count;
+    }
+    return null;
+  }
+
+  function isPostFeedUrl(url) {
+    if (!RE_POST_FEED_OP.test(url)) return false;
+    try {
+      return /^(?:api\.)?(?:x|twitter)\.com$/i.test(new URL(url, location.origin).hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  function readMetrics(node) {
+    const own = readOwnMetrics(node);
+    const nested = node?.tweet || node?.result;
+    if (nested && typeof nested === 'object') {
+      const extra = readOwnMetrics(nested);
+      if (extra.views > own.views) own.views = extra.views;
+      if (extra.likes > own.likes) own.likes = extra.likes;
+      if (extra.retweets > own.retweets) own.retweets = extra.retweets;
+      if (extra.replies > own.replies) own.replies = extra.replies;
+      if (extra.bookmarks > own.bookmarks) own.bookmarks = extra.bookmarks;
+    }
+    return own;
+  }
+
+  function readOwnMetrics(node) {
+    const counts = node?.counts || {};
+    const legacy = node?.legacy || {};
+    return {
+      views: readViewCount(node) ?? 0,
+      likes: readCount(counts.favorite_count) || readCount(counts.like_count) || readCount(legacy.favorite_count),
+      retweets: readCount(counts.retweet_count) || readCount(legacy.retweet_count),
+      replies: readCount(counts.reply_count) || readCount(legacy.reply_count),
+      bookmarks: readCount(counts.bookmark_count) || readCount(legacy.bookmark_count),
+    };
+  }
+
+  function sameViewer(authorId, viewerId) {
+    if (authorId == null || authorId === '' || viewerId == null || viewerId === '') return false;
+    const a = String(authorId);
+    const b = String(viewerId);
+    if (a === b) return true;
+    return /^\d{16,}$/.test(a) && /^\d{16,}$/.test(b) && a.slice(0, 15) === b.slice(0, 15);
+  }
+
+  // 同一条推文可能先出现一份没有互动数的壳，后面才是带 views/counts 的完整对象。按 id 保留数字更大的那份。
+  function indexTweetMetrics(rootObj) {
+    const byId = new Map();
+    const stack = [rootObj];
+    let seen = 0;
+    while (stack.length && seen < 20000) {
+      const node = stack.pop();
+      seen++;
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) stack.push(node[i]);
+        continue;
+      }
+      const id = node.rest_id || node.legacy?.id_str || node.id_str || (/^\d{15,}$/.test(String(node.id || '')) ? String(node.id) : '');
+      if (id) {
+        const metrics = readMetrics(node);
+        const key = String(id);
+        const prev = byId.get(key);
+        if (prev) upgradeMetrics(prev, metrics);
+        else byId.set(key, metrics);
+      }
+      const keys = Object.keys(node);
+      for (let i = 0; i < keys.length; i++) {
+        const val = node[keys[i]];
+        if (val && typeof val === 'object') stack.push(val);
+      }
+    }
+    return byId;
+  }
+
+  // 提取推文/回复时间线中的条目与分页游标。
+  function normHandle(value) {
+    return String(value || '').replace(/^@/, '').trim();
+  }
+
+  function readTweetRecord(rawNode) {
+    let node = rawNode;
+    if (node && node.__typename === 'TweetWithVisibilityResults' && node.tweet) node = node.tweet;
+    if (!node || typeof node !== 'object') return null;
+    const legacy = node.legacy || {};
+    const details = node.details || {};
+    const author = node.core?.user_results?.result || {};
+    const authorCore = author.core || author.legacy || {};
+    const replyUser = node.reply_to_user_results?.result || {};
+    const replyCore = replyUser.core || replyUser.legacy || {};
+    const fullText = String(details.full_text || legacy.full_text || '');
+    const id = String(node.rest_id || legacy.id_str || '');
+    if (!id) return null;
+    let createdAt = NaN;
+    if (typeof details.created_at_ms === 'number') createdAt = details.created_at_ms;
+    else if (typeof details.created_at_ms === 'string' && details.created_at_ms && !Number.isNaN(Number(details.created_at_ms))) {
+      createdAt = Number(details.created_at_ms);
+    } else if (legacy.created_at) createdAt = Date.parse(legacy.created_at);
+    if (Number.isNaN(createdAt)) return null;
+    const replyToStatusId = String(node.reply_to_results?.rest_id || legacy.in_reply_to_status_id_str || '');
+    const replyTo = replyCore.screen_name || legacy.in_reply_to_screen_name || '';
+    const replyToUserId = String(replyUser.rest_id || replyUser.id_str || legacy.in_reply_to_user_id_str || '');
+    const metrics = readMetrics(rawNode);
+    return {
+      id,
+      authorId: String(author.rest_id || author.id_str || legacy.user_id_str || ''),
+      screenName: authorCore.screen_name || '',
+      name: authorCore.name || '',
+      text: fullText.replace(/\s+/g, ' ').slice(0, 140),
+      createdAt,
+      isReply: Boolean(replyToStatusId || replyTo || replyToUserId),
+      replyTo,
+      replyToUserId,
+      replyToStatusId,
+      views: metrics.views,
+      likes: metrics.likes,
+      retweets: metrics.retweets,
+      replies: metrics.replies,
+      bookmarks: metrics.bookmarks,
+      isRetweet: Boolean(node.retweeted_status_result || legacy.retweeted_status_result || /^RT @/i.test(fullText)),
+    };
+  }
+
+  function upgradeMetrics(prev, next) {
+    if (next.views > prev.views) prev.views = next.views;
+    if (next.likes > prev.likes) prev.likes = next.likes;
+    if (next.retweets > prev.retweets) prev.retweets = next.retweets;
+    if (next.replies > prev.replies) prev.replies = next.replies;
+    if (next.bookmarks > prev.bookmarks) prev.bookmarks = next.bookmarks;
+    if (!prev.replyTo && next.replyTo) prev.replyTo = next.replyTo;
+    if (!prev.replyToUserId && next.replyToUserId) prev.replyToUserId = next.replyToUserId;
+    if (!prev.replyToStatusId && next.replyToStatusId) prev.replyToStatusId = next.replyToStatusId;
+    if (!prev.text && next.text) prev.text = next.text;
+    if (!prev.screenName && next.screenName) prev.screenName = next.screenName;
+    if (!prev.name && next.name) prev.name = next.name;
+  }
+
+  // 用同一次时间线结果归纳评论往来，不再为评论单独请求。
+  function buildCommentReport(mine, others, viewerId, myHandle, sinceMs) {
+    const me = normHandle(myHandle).toLowerCase();
+    const cutoff = Number(sinceMs) || 0;
+    const myIds = new Set(mine.map((item) => item.id));
+    const mineById = new Map(mine.map((item) => [item.id, item]));
+    const people = new Map();
+
+    const touch = (handle, name) => {
+      const raw = normHandle(handle);
+      const key = raw.toLowerCase();
+      if (!key || (me && key === me)) return null;
+      let row = people.get(key);
+      if (!row) {
+        row = {
+          handle: raw,
+          name: name || '',
+          out: 0,
+          inn: 0,
+          outViews: 0,
+          outLikes: 0,
+          outLatestAt: 0,
+          outLatestText: '',
+          outLatestId: '',
+          inLatestAt: 0,
+          inLatestText: '',
+          inLatestId: '',
+          inTargetText: '',
+        };
+        people.set(key, row);
+      } else if (name && !row.name) row.name = name;
+      return row;
+    };
+
+    for (const item of mine) {
+      if (item.type !== 'reply' || item.createdAt < cutoff) continue;
+      const row = touch(item.replyTo, '');
+      if (!row) continue;
+      row.out += 1;
+      row.outViews += item.views || 0;
+      row.outLikes += item.likes || 0;
+      if (item.createdAt >= row.outLatestAt) {
+        row.outLatestAt = item.createdAt;
+        row.outLatestText = item.text || '';
+        row.outLatestId = item.id;
+      }
+    }
+
+    for (const other of others) {
+      if (!other || other.createdAt < cutoff) continue;
+      const toMe =
+        sameViewer(other.replyToUserId, viewerId) ||
+        (me && normHandle(other.replyTo).toLowerCase() === me) ||
+        (other.replyToStatusId && myIds.has(other.replyToStatusId));
+      if (!toMe) continue;
+      const row = touch(other.screenName, other.name);
+      if (!row) continue;
+      row.inn += 1;
+      if (other.createdAt >= row.inLatestAt) {
+        row.inLatestAt = other.createdAt;
+        row.inLatestText = other.text || '';
+        row.inLatestId = other.id;
+        const target = other.replyToStatusId ? mineById.get(other.replyToStatusId) : null;
+        row.inTargetText = target?.text || '';
+      }
+    }
+
+    const list = [...people.values()];
+    const sum = (rows, field) => rows.reduce((total, row) => total + (row[field] || 0), 0);
+    const inbound = list.filter((row) => row.inn > 0);
+    const outbound = list.filter((row) => row.out > 0);
+    const gap = list.filter((row) => row.out > 0 && row.inn === 0);
+    const postReplyCount = mine
+      .filter((item) => item.type === 'post' && item.createdAt >= cutoff)
+      .reduce((total, item) => total + (item.replies || 0), 0);
+    return {
+      people: list,
+      summary: {
+        inboundPeople: inbound.length,
+        inboundComments: sum(inbound, 'inn'),
+        outboundPeople: outbound.length,
+        outboundComments: sum(outbound, 'out'),
+        gapPeople: gap.length,
+        gapComments: sum(gap, 'out'),
+        mutualPeople: list.filter((row) => row.out > 0 && row.inn > 0).length,
+        postReplyCount,
+      },
+    };
+  }
+
   function extractTweetsAndReplies(rootObj, viewerId) {
     const items = [];
+    const others = [];
     let nextCursor = null;
-    if (!rootObj || typeof rootObj !== 'object') return { items, nextCursor };
+    if (!rootObj || typeof rootObj !== 'object') return { items, others, nextCursor };
 
-    const seenIds = new Set();
+    const seenIds = new Map();
+    const seenOthers = new Map();
     const visitTweet = (rawNode, isPinned) => {
-      let node = rawNode;
-      if (node && node.__typename === 'TweetWithVisibilityResults' && node.tweet) node = node.tweet;
-      if (!node || typeof node !== 'object') return;
+      const record = readTweetRecord(rawNode);
+      if (!record || record.isRetweet) return;
+      const mine = sameViewer(record.authorId, viewerId);
+      if (!mine) {
+        const prevOther = seenOthers.get(record.id);
+        if (prevOther) {
+          upgradeMetrics(prevOther, record);
+          return;
+        }
+        seenOthers.set(record.id, record);
+        others.push(record);
+        return;
+      }
 
-      const legacy = node.legacy || {};
-      const details = node.details || {};
-      const counts = node.counts || {};
-
-      const authorId =
-        node.core?.user_results?.result?.rest_id ||
-        legacy.user_id_str ||
-        '';
-      if (String(authorId) !== String(viewerId)) return;
-
-      const fullText = String(details.full_text || legacy.full_text || '');
-      // 排除纯转推别人的推文（不把他人推文曝光计入自己）
-      if (node.retweeted_status_result || legacy.retweeted_status_result || /^RT @/i.test(fullText)) return;
-
-      const id = String(node.rest_id || legacy.id_str || '');
-      if (!id || seenIds.has(id)) return;
-      seenIds.add(id);
-
-      const createdAt =
-        typeof details.created_at_ms === 'number'
-          ? details.created_at_ms
-          : legacy.created_at
-            ? Date.parse(legacy.created_at)
-            : NaN;
-      if (Number.isNaN(createdAt)) return;
-
-      const isReply = Boolean(node.reply_to_results?.rest_id || legacy.in_reply_to_status_id_str);
-      const replyTo =
-        node.reply_to_user_results?.result?.core?.screen_name ||
-        node.reply_to_user_results?.result?.legacy?.screen_name ||
-        legacy.in_reply_to_screen_name ||
-        '';
-      const rawViews = node.views?.count ?? node.ext_views?.count ?? 0;
-
-      items.push({
-        id,
-        type: isReply ? 'reply' : 'post',
-        createdAt,
-        views: Number(rawViews) || 0,
-        likes: Number(counts.favorite_count ?? legacy.favorite_count) || 0,
-        retweets: Number(counts.retweet_count ?? legacy.retweet_count) || 0,
-        replies: Number(counts.reply_count ?? legacy.reply_count) || 0,
-        bookmarks: Number(counts.bookmark_count ?? legacy.bookmark_count) || 0,
-        text: fullText.replace(/\s+/g, ' ').slice(0, 140),
-        replyTo,
+      const prev = seenIds.get(record.id);
+      if (prev) {
+        upgradeMetrics(prev, record);
+        return;
+      }
+      const item = {
+        id: record.id,
+        type: record.isReply ? 'reply' : 'post',
+        createdAt: record.createdAt,
+        views: record.views,
+        likes: record.likes,
+        retweets: record.retweets,
+        replies: record.replies,
+        bookmarks: record.bookmarks,
+        text: record.text,
+        replyTo: record.replyTo,
+        replyToUserId: record.replyToUserId,
+        replyToStatusId: record.replyToStatusId,
         pinned: Boolean(isPinned),
-      });
+      };
+      seenIds.set(record.id, item);
+      items.push(item);
     };
 
     const queue = [{ node: rootObj, pinned: false }];
@@ -278,7 +556,7 @@
         if (val && typeof val === 'object') queue.push({ node: val, pinned: nextPinned });
       }
     }
-    return { items, nextCursor };
+    return { items, others, nextCursor };
   }
 
   class OrbitXNetworkEngine {
@@ -287,12 +565,13 @@
       this.authToken = null;
       this.observedFollowingUrl = null;
       this.observedOps = new Map();
-      this.capturedTimelineTweets = new Map();
+      this.observedFeatures = {};
       this.dynamicFeatures = { ...DEFAULT_GQL_FEATURES };
       this.viewerCache = { id: null, screen_name: null, followingCount: null };
       this.scrollBuckets = new Map();
       this.bucketExhausted = {};
       this.scriptBundleCache = new Map();
+      this.timelineViews = new Map();
       this.interceptCounter = 0;
       this.cooldownUntil = 0;
       this.isScanning = false;
@@ -356,19 +635,15 @@
         if (opHit) {
           const [, qid, opName] = opHit;
           this.observedOps.set(opName, url);
-          try {
-            localStorage.setItem(`orbitx_gql_${opName.toLowerCase()}`, qid);
-            if (/UserTweetsAndReplies/i.test(opName)) {
-              localStorage.setItem('orbitx_views_replies_op', JSON.stringify({ opName, qid, url }));
-            } else if (/^UserTweets/i.test(opName)) {
-              localStorage.setItem('orbitx_views_tweets_op', JSON.stringify({ opName, qid, url }));
-            }
-          } catch {}
+          try { localStorage.setItem(`orbitx_gql_${opName.toLowerCase()}`, qid); } catch {}
         }
         const raw = parsed.searchParams.get('features');
         if (raw) {
           const obj = JSON.parse(raw);
-          if (obj && typeof obj === 'object') Object.assign(this.dynamicFeatures, obj);
+          if (obj && typeof obj === 'object') {
+            Object.assign(this.observedFeatures, obj);
+            Object.assign(this.dynamicFeatures, obj);
+          }
         }
       } catch {
         // 忽略非法 URL
@@ -399,15 +674,10 @@
         this.interceptCounter++;
         return;
       }
-      if (/\/graphql\/[^/]+\/UserTweets/i.test(url)) {
-        const uid = this.viewerCache.id || parseViewerIdFromCookie();
-        if (uid) {
-          const { items } = extractTweetsAndReplies(payload, uid);
-          for (const it of items) this.capturedTimelineTweets.set(it.id, it);
-        }
-        return;
-      }
-      if (/\/account\/settings\.json(?:\?|$)/.test(url) && payload.screen_name) {
+      if (isPostFeedUrl(url)) {
+        const changed = this.cacheTimelineViews(payload.data ?? payload);
+        if (changed.length) this.emit('TIMELINE_VIEWS', { entries: changed });
+      } else if (/\/account\/settings\.json(?:\?|$)/.test(url) && payload.screen_name) {
         this.viewerCache.screen_name = payload.screen_name;
       } else if (/\/account\/verify_credentials\.json(?:\?|$)/.test(url)) {
         this.mergeViewerMetadata(payload);
@@ -421,6 +691,31 @@
       }
     }
 
+    cacheTimelineViews(root) {
+      const changed = new Map();
+      const pending = [root];
+      for (let scanned = 0; pending.length && scanned < 60000; scanned++) {
+        const node = pending.pop();
+        if (!node || typeof node !== 'object') continue;
+        const id = node.rest_id ?? node.legacy?.id_str ?? node.id_str ?? node.tweet?.rest_id;
+        if (typeof id === 'string' && /^\d{1,25}$/.test(id)) {
+          const views = readViewCount(node);
+          if (views !== null && views > (this.timelineViews.get(id) ?? -1)) {
+            this.timelineViews.delete(id);
+            this.timelineViews.set(id, views);
+            changed.set(id, views);
+          }
+        }
+        for (const child of Object.values(node)) {
+          if (child && typeof child === 'object') pending.push(child);
+        }
+      }
+      while (this.timelineViews.size > TIMELINE_VIEW_CACHE_LIMIT) {
+        this.timelineViews.delete(this.timelineViews.keys().next().value);
+      }
+      return [...changed];
+    }
+
     installInterceptors() {
       const self = this;
       const origFetch = window.fetch;
@@ -430,7 +725,9 @@
           url = typeof input === 'string' ? input : input?.url || String(input);
           self.captureAuthHeader(init?.headers);
           if (input instanceof Request) self.captureAuthHeader(input.headers);
-          if (RE_ANY_GQL.test(url)) self.harvestFeatures(url);
+          if (RE_ANY_GQL.test(url)) {
+            self.harvestFeatures(url);
+          }
         } catch {}
 
         const response = await origFetch.apply(this, arguments);
@@ -442,7 +739,7 @@
             } else {
               response.clone().json().then((d) => self.ingestObservedResponse(url, d)).catch(() => {});
             }
-          } else if ((RE_ACCOUNT_API.test(url) || /\/graphql\/[^/]+\/UserTweets/i.test(url)) && response.ok) {
+          } else if ((RE_ACCOUNT_API.test(url) || isPostFeedUrl(url)) && response.ok) {
             response.clone().json().then((d) => self.ingestObservedResponse(url, d)).catch(() => {});
           }
         } catch {}
@@ -466,9 +763,9 @@
         return xhrHeader.apply(this, arguments);
       };
 
-      XMLHttpRequest.prototype.send = function () {
+      XMLHttpRequest.prototype.send = function (body) {
         const url = this.__orbitxReqUrl;
-        if (url && (RE_FOLLOWING_OP.test(url) || RE_ACCOUNT_API.test(url) || /\/graphql\/[^/]+\/UserTweets/i.test(url))) {
+        if (url && (RE_FOLLOWING_OP.test(url) || RE_ACCOUNT_API.test(url) || isPostFeedUrl(url))) {
           if (RE_FOLLOWING_OP.test(url)) self.observedFollowingUrl = url;
           this.addEventListener('load', () => {
             try {
@@ -504,6 +801,7 @@
             ...user,
             followOrder: existing.followOrder,
             followedBy: existing.followedBy || user.followedBy,
+            blue: user.blue ?? existing.blue,
           });
         }
       }
@@ -852,8 +1150,11 @@
         this.emit('SCAN_PROGRESS', { count: collected.size, total: expectTotal, noteKey: 'progFallbackScroll' });
         const scrolled = await this.fetchViaPageScroll(String(viewerId), expectTotal);
         for (const [id, user] of scrolled) {
-          if (!collected.has(id)) {
+          const existing = collected.get(id);
+          if (!existing) {
             collected.set(id, { ...user, followOrder: user.followOrder ?? collected.size });
+          } else if (existing.blue == null && user.blue != null) {
+            collected.set(id, { ...existing, name: user.name, screen_name: user.screen_name, avatar: user.avatar, blue: user.blue });
           }
         }
         endReached = Boolean(this.bucketExhausted[String(viewerId)]);
@@ -962,69 +1263,80 @@
       }
     }
 
-    readSavedViewsOp() {
-      for (const key of ['orbitx_views_replies_op', 'orbitx_views_tweets_op']) {
+    async resolveProfileTimeline(opName) {
+      const seen = this.observedOps.get(opName);
+      if (seen) {
+        const url = new URL(seen, location.origin);
         try {
-          const raw = localStorage.getItem(key);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed?.opName && parsed?.qid) return parsed;
+          const variables = JSON.parse(url.searchParams.get('variables'));
+          const features = JSON.parse(url.searchParams.get('features'));
+          if (url.origin === location.origin && url.pathname.startsWith('/i/api/graphql/') && variables?.userId && features) {
+            return { url, variables, features };
           }
         } catch {}
       }
-      for (const [opName, url] of this.observedOps.entries()) {
-        if (/UserTweetsAndReplies/i.test(opName)) {
-          const m = url.match(RE_ANY_GQL);
-          if (m) return { opName, qid: m[1], url };
-        }
-      }
-      return null;
+
+      // Resolve the ID from the currently loaded client so old Relay IDs in
+      // localStorage cannot determine which request format is sent.
+      const qid = await this.findQueryId(opName);
+      if (!qid) return null;
+      const url = new URL(`/i/api/graphql/${qid}/${opName}`, location.origin);
+      const variables = { count: 20, includePromotedContent: true, withVoice: true, ...PROFILE_TIMELINES[opName] };
+      const features = Object.fromEntries(
+        Object.entries(PROFILE_TIMELINE_FEATURES).map(([key, value]) => [
+          key, typeof this.observedFeatures[key] === 'boolean' ? this.observedFeatures[key] : value,
+        ])
+      );
+      url.searchParams.set('fieldToggles', JSON.stringify({ withPayments: false, withArticlePlainText: false }));
+      return { url, variables, features };
     }
 
-    async fetchRelayTimeline({ opName, fallbackQid, targetHandle, uid, cutoff, maxPages, collected }) {
-      let qid = await this.resolveQueryId(opName, false, fallbackQid);
-      let retriedQid = false;
+    async fetchProfileTimeline({ opName, uid, cutoff, maxPages, collected, others }) {
+      const request = await this.resolveProfileTimeline(opName);
+      if (!request) return { ok: false, error: 'Timeline query unavailable' };
+      const { url, variables, features } = request;
+      url.searchParams.set('features', JSON.stringify({ ...features, view_counts_everywhere_api_enabled: true }));
+      delete variables.cursor;
+      const seenCursors = new Set();
       let cursor = null;
 
       for (let page = 0; page < maxPages; page++) {
-        const variables = {
-          screenName: targetHandle,
+        url.searchParams.set('variables', JSON.stringify({
+          ...variables,
+          userId: uid,
           count: 20,
-          cursor,
-          ...(opName === 'UserOriginalsTimeline' ? { sortByMostLiked: null } : {}),
-          ...DEFAULT_RELAY_VARS,
-        };
-        const endpoint = `https://api.x.com/graphql/${qid}/${opName}?variables=${encodeURIComponent(JSON.stringify(variables))}`;
-
-        let response = null;
+          ...(cursor ? { cursor } : {}),
+        }));
+        let response;
         try {
-          response = await this.nativeFetch(endpoint, { credentials: 'include', headers: this.buildHeaders() });
+          response = await this.nativeFetch(url.href, { credentials: 'include', headers: this.buildHeaders() });
         } catch {
-          response = null;
+          return { ok: false, error: 'Network error' };
         }
-        if (!response) return { ok: false, error: 'Network error' };
-        if (response.status === 429) return { ok: false, rateLimited: true, error: 'HTTP 429 Rate limited' };
+        if (response.status === 429) {
+          this.recordCooldown(response.headers.get('x-rate-limit-reset'));
+          return { ok: false, rateLimited: true, error: 'HTTP 429 Rate limited' };
+        }
 
         let body = null;
         try {
           body = await response.json();
         } catch {}
 
-        if (!response.ok || !body?.data) {
-          const errMsg = body?.errors?.[0]?.message || '';
-          if ((response.status === 400 || response.status === 404) && !retriedQid) {
-            retriedQid = true;
-            const refreshed = await this.resolveQueryId(opName, true, qid);
-            if (refreshed && refreshed !== qid) {
-              qid = refreshed;
-              page--;
-              continue;
-            }
-          }
-          return { ok: false, error: `HTTP ${response.status}${errMsg ? ' ' + errMsg.slice(0, 80) : ''}` };
+        const timeline = body?.data?.user?.result?.timeline?.timeline;
+        if (!response.ok || !Array.isArray(timeline?.instructions)) {
+          const info = readGraphqlError(body);
+          const detail = info.variable ? `${info.message} (${info.variable})` : info.message;
+          return { ok: false, error: `HTTP ${response.status} ${detail.slice(0, 120) || 'Timeline unavailable'}` };
         }
 
-        const { items, nextCursor } = extractTweetsAndReplies(body.data, uid);
+        const { items, others: pageOthers, nextCursor } = extractTweetsAndReplies(timeline.instructions, uid);
+        for (const other of pageOthers) {
+          const prev = others.get(other.id);
+          if (prev) upgradeMetrics(prev, other);
+          else others.set(other.id, other);
+        }
+        const metricIndex = indexTweetMetrics(timeline.instructions);
         let nonPinnedOlder = 0;
         let nonPinnedTotal = 0;
         let addedAny = false;
@@ -1034,7 +1346,12 @@
             nonPinnedTotal++;
             if (item.createdAt < cutoff) nonPinnedOlder++;
           }
-          if (item.createdAt >= cutoff && !collected.has(item.id)) {
+          if (item.createdAt < cutoff) continue;
+          const metrics = metricIndex.get(item.id);
+          if (metrics) upgradeMetrics(item, metrics);
+          const prev = collected.get(item.id);
+          if (prev) upgradeMetrics(prev, item);
+          else {
             collected.set(item.id, item);
             addedAny = true;
           }
@@ -1042,54 +1359,53 @@
 
         this.emit('VIEWS_PROGRESS', { count: collected.size });
 
-        if (!nextCursor || nextCursor === cursor) break;
+        if (!nextCursor || seenCursors.has(nextCursor)) break;
         if (nonPinnedTotal > 0 && nonPinnedOlder >= Math.min(2, nonPinnedTotal)) break;
         if (!addedAny && page >= 1 && nonPinnedOlder > 0) break;
+        seenCursors.add(nextCursor);
         cursor = nextCursor;
       }
       return { ok: true };
     }
 
     async fetchRecentViews({ viewerId, screenName, sinceMs }) {
+      if (Date.now() < this.cooldownUntil) return { ok: false, error: 'HTTP 429 Rate limited' };
       const uid = String(viewerId);
       const handle = screenName || this.viewerCache.screen_name || '';
       const cutoff = Number(sinceMs) || Date.now() - 24 * 3600 * 1000;
-      if (!handle) {
-        const v = await this.resolveCurrentViewer();
-        if (!v?.screen_name) return { ok: false, error: 'Missing screen_name' };
-      }
-      const targetHandle = handle || this.viewerCache.screen_name;
       const collected = new Map();
+      const others = new Map();
 
-      // 分别拉取新版 X 的原创推文时间线与回复时间线（保持原生 count=20，放开页数上限支持上千条）
-      const rPosts = await this.fetchRelayTimeline({
+      const rPosts = await this.fetchProfileTimeline({
         opName: 'UserOriginalsTimeline',
-        fallbackQid: FALLBACK_ORIGINALS_QID,
-        targetHandle,
         uid,
         cutoff,
         maxPages: 20,
         collected,
+        others,
       });
-      const rReplies = await this.fetchRelayTimeline({
+      const rReplies = rPosts.rateLimited ? null : await this.fetchProfileTimeline({
         opName: 'UserRepliesTimeline',
-        fallbackQid: FALLBACK_REPLIES_QID,
-        targetHandle,
         uid,
         cutoff,
         maxPages: 100,
         collected,
+        others,
       });
 
-      if (!rPosts.ok && !rReplies.ok && collected.size === 0) {
-        return { ok: false, error: rReplies.error || rPosts.error || 'Failed to load timeline' };
+      if (!rPosts.ok && !rReplies?.ok && collected.size === 0) {
+        return { ok: false, error: rReplies?.error || rPosts.error || 'Failed to load timeline' };
       }
 
       return {
         ok: true,
-        rateLimited: Boolean(rPosts.rateLimited || rReplies.rateLimited),
+        rateLimited: Boolean(rPosts.rateLimited || rReplies?.rateLimited),
+        warning: [!rPosts.ok ? `推文：${rPosts.error || ''}` : '', rReplies && !rReplies.ok ? `回复：${rReplies.error || ''}` : '']
+          .filter(Boolean)
+          .join('；'),
         fetchedAt: Date.now(),
         items: [...collected.values()].sort((a, b) => b.views - a.views || b.createdAt - a.createdAt),
+        comments: buildCommentReport([...collected.values()], [...others.values()], uid, handle, cutoff),
       };
     }
 
@@ -1111,6 +1427,9 @@
           this.fetchKnownFollowers(payload.userId).then((r) => this.emit('CMD_REPLY', { reqId, ...r }));
         } else if (cmd === 'FETCH_RECENT_VIEWS') {
           this.fetchRecentViews(payload).then((r) => this.emit('CMD_REPLY', { reqId, ...r }));
+        } else if (cmd === 'GET_TIMELINE_VIEWS') {
+          this.cacheTimelineViews(window.__INITIAL_STATE__?.entities?.tweets?.entities);
+          this.emit('TIMELINE_VIEWS', { entries: [...this.timelineViews] });
         }
       });
     }
