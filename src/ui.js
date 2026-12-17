@@ -420,6 +420,11 @@
         createEl('option', { value: item.code, text: item.label })
       );
       E.langSel = createEl('select', { className: 'ox-lang', onChange: (e) => this.switchLanguage(e.target.value) }, langOpts);
+      E.settingsBtn = createEl('button', {
+        className: 'ox-x ox-cfg-btn',
+        text: '⚙',
+        onClick: () => chrome.runtime.sendMessage({ cmd: 'OPEN_AI_OPTIONS' }).catch(() => {}),
+      });
       E.closeBtn = createEl('button', { className: 'ox-x', text: '×', onClick: () => this.setPanelOpen(false) });
 
       const header = createEl('div', { className: 'ox-head' }, [
@@ -433,7 +438,7 @@
             E.sub,
           ]),
         ]),
-        createEl('div', { className: 'ox-head-acts' }, [E.langSel, E.closeBtn]),
+        createEl('div', { className: 'ox-head-acts' }, [E.langSel, E.settingsBtn, E.closeBtn]),
       ]);
 
       // 3. 4 格数据概览卡
@@ -738,6 +743,7 @@
     refreshLabels() {
       const E = this.el;
       E.title.textContent = t('appTitle');
+      E.settingsBtn.title = t('aiOpenSettings');
       E.closeBtn.title = t('close');
       E.langSel.title = t('langTitle');
       if (E.langSel.options[0]) E.langSel.options[0].textContent = t('langAuto');

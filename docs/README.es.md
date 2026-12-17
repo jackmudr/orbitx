@@ -23,6 +23,7 @@ OrbitX es una extensión ligera (Manifest V3) compatible con Chrome, Edge, Brave
 - **Auditoría de cuentas sin Blue**: Lista todas las cuentas no verificadas que sigues con etiquetas de mutuo/no-mutuo y limpieza por lotes.
 - **Seguimiento de inactivos sin riesgo**: Registra instantáneas locales sin peticiones extra para detectar cuentas con 0 posts o inactivas durante semanas.
 - **Vistas diarias (Posts y Respuestas)**: Calcula impresiones por separado desde las 00:00 UTC o en las últimas 24 horas, ordenadas de mayor a menor.
+- **Borradores de respuesta con IA opcional (v1.1.0)**: Añade un botón dividido `✦ AI | ▾` junto al botón Responder (`Alt+G` y `↻` para regenerar). Solo redacta el borrador y **nunca publica automáticamente**. Permite alternar entre **Google Gemini API** y el puente local **Antigravity CLI (`agy`)** con sesión persistente, eligiendo modelo, nivel de razonamiento y estilo.
 - **Limpieza segura y exportación CSV**: Pausas aleatorias de 3–7 s con detención automática ante errores consecutivos y exportación CSV en todas las pestañas.
 - **7 idiomas**: Detección automática del navegador o cambio instantáneo desde el panel.
 
@@ -42,10 +43,10 @@ OrbitX es una extensión ligera (Manifest V3) compatible con Chrome, Edge, Brave
    ```bash
    node scripts/build.mjs
    ```
-   Crea `orbitx-chrome-v1.0.0.zip` y `orbitx-firefox-v1.0.0.zip` en la carpeta superior.
-2. **Prueba temporal**: Abre `about:debugging#/runtime/this-firefox` → **Cargar complemento temporal…** → selecciona `orbitx-firefox-v1.0.0.zip`.
-3. **Instalación permanente / Android**: Sube `orbitx-firefox-v1.0.0.zip` a [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) (gratis).
+   Crea `orbitx-chrome-v1.1.0.zip` y `orbitx-firefox-v1.1.0.zip` en la carpeta superior.
+2. **Prueba temporal**: Abre `about:debugging#/runtime/this-firefox` → **Cargar complemento temporal…** → selecciona `orbitx-firefox-v1.1.0.zip`.
+3. **Instalación permanente / Android**: Sube `orbitx-firefox-v1.1.0.zip` a [Firefox Add-ons (AMO)](https://addons.mozilla.org/developers/) (gratis).
 
 ## Privacidad
 
-Todos los datos se procesan y guardan únicamente en tu navegador mediante `chrome.storage.local`. Consulta [PRIVACY_POLICY.md](../PRIVACY_POLICY.md).
+Todos los datos de seguidos y vistas se guardan localmente mediante `chrome.storage.local`. Solo cuando activas y autorizas la función opcional de IA se envía el texto de la publicación elegida a tu endpoint de Google Gemini API o puente local `127.0.0.1`. Consulta [PRIVACY_POLICY.md](../PRIVACY_POLICY.md).

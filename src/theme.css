@@ -420,3 +420,190 @@
   stroke-width: 1.8;
   stroke-linecap: round;
 }
+
+/* ---------- OrbitX AI 回复拆分按钮与下拉风格菜单 ---------- */
+[data-orbitx-ai-reply] {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-right: 8px;
+  border-radius: 999px;
+  font: 600 13px/1 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  vertical-align: middle;
+}
+[data-orbitx-ai-reply] [hidden] {
+  display: none !important;
+}
+[data-orbitx-ai-reply] .ox-ai-main,
+[data-orbitx-ai-reply] .ox-ai-drop,
+[data-orbitx-ai-reply] .ox-ai-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+[data-orbitx-ai-reply].ox-dark .ox-ai-main,
+[data-orbitx-ai-reply].ox-dark .ox-ai-drop,
+[data-orbitx-ai-reply].ox-dark .ox-ai-retry {
+  border-color: rgba(148, 163, 184, 0.34);
+  background: #16181c;
+  color: #e7e9ea;
+}
+[data-orbitx-ai-reply] .ox-ai-main {
+  gap: 5px;
+  padding: 0 11px 0 12px;
+  border-radius: 999px 0 0 999px;
+  border-right: 0;
+}
+[data-orbitx-ai-reply] .ox-ai-main svg { color: #4f46e5; flex: none; }
+[data-orbitx-ai-reply].ox-dark .ox-ai-main svg { color: #38bdf8; }
+[data-orbitx-ai-reply] .ox-ai-drop {
+  width: 26px;
+  padding: 0 4px 0 2px;
+  border-radius: 0 999px 999px 0;
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+  font-size: 11px;
+}
+[data-orbitx-ai-reply] .ox-ai-retry {
+  width: 30px;
+  margin-right: 5px;
+  border-radius: 50%;
+  font-size: 14px;
+}
+[data-orbitx-ai-reply] .ox-ai-main:hover:not(:disabled),
+[data-orbitx-ai-reply] .ox-ai-drop:hover:not(:disabled),
+[data-orbitx-ai-reply] .ox-ai-retry:hover:not(:disabled) {
+  background: rgba(79, 70, 229, 0.08);
+  border-color: rgba(79, 70, 229, 0.45);
+  color: #4f46e5;
+}
+[data-orbitx-ai-reply].ox-dark .ox-ai-main:hover:not(:disabled),
+[data-orbitx-ai-reply].ox-dark .ox-ai-drop:hover:not(:disabled),
+[data-orbitx-ai-reply].ox-dark .ox-ai-retry:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+}
+[data-orbitx-ai-reply].loading .ox-ai-main svg {
+  animation: ox-ai-spin 0.9s linear infinite;
+}
+[data-orbitx-ai-reply] button:disabled { opacity: 0.55; cursor: progress; }
+@keyframes ox-ai-spin { to { transform: rotate(360deg); } }
+
+.ox-ai-menu {
+  position: fixed;
+  z-index: 2147483640;
+  width: 224px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(14px);
+  font: 13px/1.4 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+}
+.ox-ai-menu.ox-dark {
+  background: rgba(15, 23, 42, 0.96);
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.7);
+}
+.ox-ai-menu-list { display: flex; flex-direction: column; gap: 2px; }
+.ox-ai-item {
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.ox-ai-item:hover { background: rgba(79, 70, 229, 0.1); }
+.ox-ai-menu.ox-dark .ox-ai-item:hover { background: rgba(56, 189, 248, 0.14); }
+.ox-ai-item-title { font-weight: 600; font-size: 13px; }
+.ox-ai-item.pri .ox-ai-item-title { color: #4f46e5; }
+.ox-ai-menu.ox-dark .ox-ai-item.pri .ox-ai-item-title { color: #67e8f9; }
+.ox-ai-item-desc { font-size: 11px; color: #64748b; margin-top: 1px; }
+.ox-ai-menu.ox-dark .ox-ai-item-desc { color: #94a3b8; }
+
+.ox-ai-menu-custom { padding: 6px 4px 4px; border-top: 1px solid rgba(148, 163, 184, 0.2); margin-top: 4px; }
+.ox-ai-custom-input {
+  width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 5px 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.ox-ai-custom-input:focus { border-color: #4f46e5; }
+
+.ox-ai-menu-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 6px 2px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+.ox-ai-engine-tag {
+  font-size: 10.5px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.ox-ai-menu.ox-dark .ox-ai-engine-tag { color: #94a3b8; }
+.ox-ai-cfg-link {
+  border: 0;
+  background: transparent;
+  color: #4f46e5;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 2px 4px;
+}
+.ox-ai-menu.ox-dark .ox-ai-cfg-link { color: #67e8f9; }
+
+.ox-ai-toast {
+  position: fixed;
+  z-index: 2147483641;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: #0f172a;
+  color: #f8fafc;
+  font: 500 12px/1.4 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.45);
+}
+.ox-ai-toast.err { background: #be123c; color: #fff; }
+.ox-ai-toast-btn {
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 700;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ox-ai-toast-btn:hover { background: rgba(255, 255, 255, 0.32); }
+#orbitx-root .ox-cfg-btn { font-size: 15px; }

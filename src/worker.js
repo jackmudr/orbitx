@@ -1,7 +1,11 @@
 /**
  * OrbitX Service Worker (MV3)
- * 负责工具栏开关状态、多语言徽标同步以及后台兜底取关标签页调度。
+ * 负责工具栏开关状态、多语言徽标同步、后台兜底取关标签页调度，以及 AI 回复双引擎推理调度。
  */
+
+if (typeof importScripts === 'function') {
+  importScripts('ai-prompts.js', 'ai-provider.js');
+}
 
 const TOOLBAR_COPY = {
   zh_CN: { badge: '开', active: 'OrbitX：已开启（点击隐藏）', inactive: 'OrbitX：已关闭（点击开启）' },
@@ -106,6 +110,42 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   if (message.cmd === 'SYNC_BADGE') {
     ToolbarController.syncBadge().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (message.cmd === 'OPEN_AI_OPTIONS') {
+    if (chrome.runtime.openOptionsPage) {
+      chrome.runtime.openOptionsPage(() => sendResponse({ ok: true }));
+    } else {
+      chrome.tabs.create({ url: chrome.runtime.getURL('src/options.html') }).then(() => sendResponse({ ok: true }));
+    }
+    return true;
+  }
+
+  const ai = self.__orbitxAiProvider;
+  if (!ai) return;
+
+  if (message.cmd === 'AI_GENERATE_REPLY') {
+    ai.generateReply(message.payload || {}).then(sendResponse);
+    return true;
+  }
+  if (message.cmd === 'AI_TEST_CONNECTION') {
+    ai.testConnection(message.payload?.config || null).then(sendResponse);
+    return true;
+  }
+  if (message.cmd === 'AI_GOOGLE_MODELS') {
+    ai.googleModels(message.payload?.config || null).then(sendResponse);
+    return true;
+  }
+  if (message.cmd === 'AI_CLI_STATUS') {
+    ai.cliStatus(message.payload?.config || null).then(sendResponse);
+    return true;
+  }
+  if (message.cmd === 'AI_CLI_MODELS') {
+    ai.cliModels(message.payload?.config || null, Boolean(message.payload?.refresh)).then(sendResponse);
+    return true;
+  }
+  if (message.cmd === 'AI_CLI_WARMUP') {
+    ai.cliWarmup(message.payload?.config || null, Boolean(message.payload?.forceRestart)).then(sendResponse);
     return true;
   }
 });

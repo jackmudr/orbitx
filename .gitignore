@@ -4,3 +4,8 @@ Thumbs.db
 *.crx
 *.pem
 node_modules/
+.env
+.env.*
+*.local.json
+*secret*
+.orbitx-cli-bridge.json

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitX · AI Reply Settings</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --surface: #f8fafc;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --brand: #4f46e5;
+      --cyan: #06b6d4;
+      --grad: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+      --ok: #059669;
+      --ok-bg: rgba(5, 150, 105, 0.12);
+      --err: #e11d48;
+      --err-bg: rgba(225, 29, 72, 0.1);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f19;
+        --card: #131a2a;
+        --surface: #182235;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --line: rgba(148, 163, 184, 0.18);
+        --ok: #34d399;
+        --ok-bg: rgba(52, 211, 153, 0.14);
+        --err: #fb7185;
+        --err-bg: rgba(251, 113, 133, 0.14);
+        --warn: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 16px 48px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .hero {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 14px;
+      background: var(--grad); display: grid; place-items: center; color: #fff;
+      box-shadow: 0 10px 24px -8px rgba(79, 70, 229, 0.55);
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+      padding: 18px 20px; margin-bottom: 14px;
+      box-shadow: 0 10px 28px -16px rgba(15, 23, 42, 0.25);
+    }
+    .card-title { font-size: 15px; font-weight: 700; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .switch-desc { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+    .toggle {
+      position: relative; width: 46px; height: 26px; flex: none;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; cursor: pointer; border-radius: 999px;
+      background: var(--line); transition: 0.2s ease;
+    }
+    .slider::before {
+      content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px;
+      border-radius: 50%; background: #fff; transition: 0.2s ease; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+    }
+    .toggle input:checked + .slider { background: var(--grad); }
+    .toggle input:checked + .slider::before { transform: translateX(20px); }
+
+    .seg {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    }
+    .seg-card {
+      border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px;
+      background: var(--surface); cursor: pointer; text-align: left; color: var(--fg);
+      transition: all 0.16s ease;
+    }
+    .seg-card:hover { border-color: rgba(79, 70, 229, 0.45); }
+    .seg-card.on {
+      border-color: var(--brand);
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(6, 182, 212, 0.08));
+    }
+    .seg-card b { display: block; font-size: 14px; margin-bottom: 3px; }
+    .seg-card span { display: block; font-size: 12px; color: var(--muted); }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 12.5px; font-weight: 600; color: var(--fg); display: flex; align-items: center; justify-content: space-between; }
+    .field .hint { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface); color: var(--fg);
+      padding: 8px 11px; font: inherit; font-size: 13px; outline: none;
+      transition: border-color 0.15s ease;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--brand); background: var(--card); }
+    textarea { min-height: 74px; resize: vertical; }
+
+    .inline-row { display: flex; gap: 8px; align-items: center; }
+    .inline-row > :first-child { flex: 1; }
+
+    .btn {
+      border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+      border-radius: 10px; padding: 8px 14px; font-weight: 600; font-size: 13px;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--brand); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .btn.pri {
+      background: var(--grad); color: #fff; border-color: transparent;
+      box-shadow: 0 6px 16px -4px rgba(79, 70, 229, 0.45);
+    }
+    .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--line);
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+    .pill.err { background: var(--err-bg); color: var(--err); border-color: transparent; }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+
+    .cmd-box {
+      display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+      background: var(--surface); border: 1px dashed var(--line); border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+      overflow-x: auto;
+    }
+    .cmd-box code { flex: 1; white-space: nowrap; color: var(--fg); }
+
+    .actions {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 8px;
+    }
+    .status-bar {
+      padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 500;
+      margin-top: 12px; display: none;
+    }
+    .status-bar.show { display: block; }
+    .status-bar.ok { background: var(--ok-bg); color: var(--ok); }
+    .status-bar.err { background: var(--err-bg); color: var(--err); }
+    .status-bar.warn { background: var(--warn-bg); color: var(--warn); }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) { .grid, .seg { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="brand">
+        <div class="logo">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+            <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-32 12 12)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="36 6" />
+            <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+            <circle cx="18.2" cy="6.2" r="2" fill="#a5f3fc" />
+          </svg>
+        </div>
+        <div>
+          <h1 id="pageTitle">OrbitX · AI 回复设置</h1>
+          <p class="subtitle" id="pageSub">支持 Google Gemini API 与本地 Antigravity CLI 热会话一键切换</p>
+        </div>
+      </div>
+      <span class="pill" id="permPill">权限检查中…</span>
+    </div>
+
+    <!-- 总开关 -->
+    <div class="card">
+      <div class="switch-row">
+        <div>
+          <strong id="lblEnable">启用 X 回复框 AI 文稿助手</strong>
+          <div class="switch-desc" id="descEnable">开启后，在 X 回复框发送按钮左侧显示「✦ AI | ▾」拆分按钮（Alt+G 快捷触发，仅填草稿绝不自动发送）。</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="chkEnabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 引擎切换 -->
+    <div class="card">
+      <div class="card-title"><span id="lblProvider">AI 推理引擎</span></div>
+      <div class="seg">
+        <button type="button" class="seg-card" id="btnProvGoogle">
+          <b id="lblProvGoogle">Google Gemini API</b>
+          <span id="descProvGoogle">直连 Google API 或自定义中转，响应极快（1–2 秒），开箱即用</span>
+        </button>
+        <button type="button" class="seg-card" id="btnProvCli">
+          <b id="lblProvCli">Antigravity CLI (本地热会话)</b>
+          <span id="descProvCli">常驻本地 agy 对话进程等待接稿，复用本机 Antigravity 账号额度</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Google Gemini API 配置 -->
+    <div class="card" id="secGoogle">
+      <div class="card-title">
+        <span id="lblGoogleSec">Google Gemini API 配置</span>
+        <button type="button" class="btn sm" id="btnToggleKey">显示 Key</button>
+      </div>
+      <div class="grid">
+        <div class="field full">
+          <label for="inpGoogleKey"><span id="lblApiKey">API Key</span><span class="hint" id="hintApiKey">仅保存在本机浏览器 chrome.storage.local</span></label>
+          <input type="password" id="inpGoogleKey" placeholder="AIzaSy..." autocomplete="off" />
+        </div>
+        <div class="field full">
+          <label for="inpGoogleBase"><span id="lblBaseUrl">API Base URL</span><span class="hint" id="hintBaseUrl">默认官方地址，可改为兼容中转地址</span></label>
+          <input type="text" id="inpGoogleBase" placeholder="https://generativelanguage.googleapis.com" />
+        </div>
+        <div class="field">
+          <label for="selGoogleModel">
+            <span id="lblGoogleModel">模型（优先轻量高速）</span>
+            <button type="button" class="btn sm" id="btnRefreshGoogleModels">拉取最新模型</button>
+          </label>
+          <select id="selGoogleModel"></select>
+        </div>
+        <div class="field">
+          <label for="selGoogleThinking" id="lblGoogleThinking">思考级别 (Thinking)</label>
+          <select id="selGoogleThinking"></select>
+        </div>
+        <div class="field full" id="wrapGoogleCustom" hidden>
+          <label for="inpGoogleCustom" id="lblGoogleCustom">自定义模型 ID</label>
+          <input type="text" id="inpGoogleCustom" placeholder="例如：gemini-4-hydrogen" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Antigravity CLI 配置 -->
+    <div class="card" id="secCli" hidden>
+      <div class="card-title">
+        <span id="lblCliSec">Antigravity CLI (agy) 本地热会话配置</span>
+        <span class="pill" id="cliStatePill">未检测</span>
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label for="inpCliEndpoint" id="lblCliEndpoint">本地桥接地址</label>
+          <input type="text" id="inpCliEndpoint" placeholder="http://127.0.0.1:18789" />
+        </div>
+        <div class="field">
+          <label for="inpCliToken"><span id="lblCliToken">桥接 Token</span><span class="hint" id="hintCliToken">启动桥接终端里显示的 ox_...</span></label>
+          <input type="password" id="inpCliToken" placeholder="ox_..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="selCliModel">
+            <span id="lblCliModel">模型（优先 Low 档）</span>
+            <button type="button" class="btn sm" id="btnRefreshModels">刷新本机模型</button>
+          </label>
+          <select id="selCliModel"></select>
+        </div>
+        <div class="field">
+          <label for="selCliEffort" id="lblCliEffort">思考级别 (Effort)</label>
+          <select id="selCliEffort"></select>
+        </div>
+        <div class="field full" id="wrapCliCustom" hidden>
+          <label for="inpCliCustom" id="lblCliCustom">自定义 CLI 模型 ID</label>
+          <input type="text" id="inpCliCustom" placeholder="例如：gemini-4-hydrogen-low" />
+        </div>
+        <div class="field full">
+          <div class="switch-row">
+            <div>
+              <strong id="lblWarmSession">启用常驻热会话（推荐）</strong>
+              <div class="switch-desc" id="descWarmSession">后台一直保持一个 agy 对话进程等待接稿，免去每次冷启动耗时，满 24 轮自动刷新防上下文膨胀。</div>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="chkWarmSession" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+        <div class="field full">
+          <label id="lblStartCmd">本地桥接一键启动命令（需保持后台运行）</label>
+          <div class="cmd-box">
+            <code id="txtStartCmd">node bridge-server/orbitx-cli-bridge.mjs</code>
+            <button type="button" class="btn sm" id="btnCopyCmd">复制</button>
+          </div>
+        </div>
+        <div class="field full">
+          <div class="inline-row">
+            <button type="button" class="btn sm" id="btnCliCheck">检测桥接状态</button>
+            <button type="button" class="btn sm" id="btnCliWarmup">立即预热当前模型</button>
+            <button type="button" class="btn sm" id="btnCliReset">重置热会话</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 回复人设与自定义规则 -->
+    <div class="card">
+      <div class="card-title" id="lblPersonaSec">回复人设与口吻</div>
+      <div class="seg" style="margin-bottom: 12px;">
+        <button type="button" class="seg-card" id="btnPersonaNatural">
+          <b id="lblPersonaNatural">通用自然风（默认）</b>
+          <span id="descPersonaNatural">真实活人短评，自然、克制、零 AI 腔，语言自动跟随原帖</span>
+        </button>
+        <button type="button" class="seg-card" id="btnPersonaJack">
+          <b id="lblPersonaJack">Jack 风格（幽默豪放短回）</b>
+          <span id="descPersonaJack">幽默、豪放、语境合适可略野/双关，默认微信随口短回，严格反套话去重</span>
+        </button>
+      </div>
+      <div class="field">
+        <label for="txtCustomInstr"><span id="lblCustomInstr">补充风格指令（可选）</span><span class="hint" id="hintCustomInstr">留空即可，填了会追加到系统提示词末尾</span></label>
+        <textarea id="txtCustomInstr" placeholder="例如：偏向 AI 独立开发者视角，尽量不用感叹号"></textarea>
+      </div>
+    </div>
+
+    <!-- 保存与测试 -->
+    <div class="actions">
+      <button type="button" class="btn" id="btnTest">测试连接并授权</button>
+      <button type="button" class="btn pri" id="btnSave">保存配置并授权</button>
+    </div>
+    <div class="status-bar" id="statusBar"></div>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="ai-prompts.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

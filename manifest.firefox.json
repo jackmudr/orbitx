@@ -3,10 +3,16 @@
   "default_locale": "en",
   "name": "__MSG_extName__",
   "short_name": "__MSG_extShort__",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "description": "__MSG_extDesc__",
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["https://x.com/*", "https://twitter.com/*"],
+  "optional_host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://*/*"
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "orbitx@jackmudr.github.io",
@@ -34,8 +40,12 @@
     },
     "default_title": "OrbitX"
   },
+  "options_ui": {
+    "page": "src/options.html",
+    "open_in_tab": true
+  },
   "background": {
-    "scripts": ["src/worker.js"]
+    "scripts": ["src/ai-prompts.js", "src/ai-provider.js", "src/worker.js"]
   },
   "content_scripts": [
     {
@@ -46,7 +56,7 @@
     },
     {
       "css": ["src/theme.css"],
-      "js": ["src/i18n.js", "src/store.js", "src/ui.js", "src/timeline-views.js"],
+      "js": ["src/i18n.js", "src/ai-prompts.js", "src/store.js", "src/ui.js", "src/timeline-views.js", "src/ai-reply.js"],
       "matches": ["https://x.com/*", "https://twitter.com/*"],
       "run_at": "document_idle"
     }
